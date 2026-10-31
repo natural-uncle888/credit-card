@@ -14,7 +14,7 @@
       <div>
         <p class="eyebrow">Payment Reminder</p>
         <h1>繳費管理</h1>
-        <p class="subtitle">用分頁管理帳單、帳號密碼、繳費紀錄與備份設定，支援信用卡、水電費、電信費、保險費等帳單。<br><span class="hero-version">目前版本 v45｜新增月份分析、類別支出與近 6 個月繳費趨勢。</span></p>
+        <p class="subtitle">用分頁管理帳單、帳號密碼、繳費紀錄與備份設定，支援信用卡、水電、瓦斯與天然氣、電信與網路、保險費等帳單。<br><span class="hero-version">目前版本 v52｜手機精簡清單與常用操作。</span></p>
       </div>
     </header>
 
@@ -27,7 +27,15 @@
 
     <main class="tab-shell">
       <section id="tab-bills" class="tab-panel active" data-tab-panel="bills">
-        <section class="dashboard-card home-overview" aria-label="本月繳費概況">
+        <nav class="bill-subtab-nav bill-workspace-nav" aria-label="帳單分區">
+          <button class="bill-subtab-btn active" type="button" data-bill-view="list" aria-pressed="true">帳單清單</button>
+          <button class="bill-subtab-btn" type="button" data-bill-view="todo" aria-pressed="false">待處理</button>
+          <button class="bill-subtab-btn" type="button" data-bill-view="forecast" aria-pressed="false">支出預估</button>
+          <button class="bill-subtab-btn bill-add-button" type="button" data-bill-view="form" aria-pressed="false">＋新增</button>
+        </nav>
+        <div id="billReminderStrip" class="bill-reminder-strip" aria-label="帳單提醒摘要"></div>
+        <div data-bill-overview>
+<section class="dashboard-card home-overview" aria-label="本月繳費概況">
           <div class="dashboard-head">
             <div>
               <span>This month</span>
@@ -58,8 +66,15 @@
             </button>
           </div>
         </section>
-
-        <section class="priority-due-card" aria-label="下一步要處理">
+<p id="pendingAmountSummary" class="pending-summary" role="status"></p>
+        </div>
+        <section class="bill-view-panel" data-bill-view-panel="todo" hidden>
+          <div class="todo-filter-nav" aria-label="待處理分類">
+            <button type="button" class="small-btn active" data-todo-kind="urgent" aria-pressed="true">近期到期</button>
+            <button type="button" class="small-btn" data-todo-kind="pending" aria-pressed="false">待補金額</button>
+            <button type="button" class="small-btn" data-todo-kind="renewal" aria-pressed="false">訂閱與分期</button>
+          </div>
+<section data-todo-section="urgent" class="priority-due-card" aria-label="下一步要處理">
           <div class="priority-due-head">
             <div>
               <span>Next actions</span>
@@ -70,34 +85,22 @@
           </div>
           <div id="priorityDueList" class="priority-due-list empty">目前沒有急需處理的帳單。</div>
         </section>
-
-        <section class="month-due-card" aria-label="本月付款清單">
-          <div class="month-due-head">
-            <div>
-              <span>本月付款清單</span>
-              <p>需要一次準備多筆款項時，可點選多項自動加總。</p>
-            </div>
-            <strong id="monthDueCount">0</strong>
-          </div>
-          <div id="monthDueSelection" class="month-due-selection" hidden>
-            <div>
-              <span>已選 <strong id="monthDueSelectedCount">0</strong> 項</span>
-              <b id="monthDueSelectedTotal">NT$0</b>
-            </div>
-            <button type="button" id="clearMonthDueSelection" class="small-btn">清除選取</button>
-          </div>
-          <div id="monthDueList" class="month-due-list empty">本月沒有待繳項目。</div>
+<section data-todo-section="pending" hidden class="panel pending-amount-panel" aria-label="待補金額清單">
+          <div class="section-head"><h2>待補金額 <span id="pendingAmountCount">0</span></h2></div>
+          <p class="section-desc">集中列出所有期別尚未確認金額的帳單；確定為零元時可填入 0。</p>
+          <div id="pendingAmountList"></div>
         </section>
-
-        <div class="bill-subtab-nav" role="tablist" aria-label="帳單頁面子分頁">
-          <button class="bill-subtab-btn active" type="button" data-bill-view="list" aria-selected="true">帳單清單</button>
-          <button class="bill-subtab-btn" type="button" data-bill-view="form" aria-selected="false">新增帳單</button>
-        </div>
+<section data-todo-section="renewal" hidden class="panel renewal-panel"><h2>訂閱與分期</h2><p class="section-desc">到期後會持續列出，直到延長到期日、取消結束管理或刪除帳單。提醒僅於開啟網站時顯示。</p><h3>訂閱到期／續約</h3><div id="renewalReminders"></div><h3>貸款與分期進度</h3><p class="section-desc">剩餘未繳期數包含目前這一期；確認本期後才推進。既有貸款若未設定期數，可直接編輯補登。</p><div id="installmentProgress"></div></section>
+        </section>
+        <section class="bill-view-panel" data-bill-view-panel="forecast" hidden>
+<section class="panel forecast-panel"><h2>未來三個月支出預估</h2><p class="section-desc">下個月起三個完整月份，依現有週期及結束設定推估，不會建立實際帳單。合計僅含已填金額與固定支出；未出帳的浮動金額及未來房租水電另標示待確認。僅追蹤分期不計入預估。本月與過往逾期款請看帳單清單。</p><div id="futureExpenseList"></div></section>
+        </section>
 
         <div class="bills-grid">
           <section class="panel form-panel bill-view-panel" data-bill-view-panel="form">
             <div class="panel-title">
               <h2 id="formTitle">新增帳單</h2>
+              <button type="button" class="text-btn" data-bill-back>返回清單</button>
               <button id="resetBtn" class="text-btn hidden">取消編輯</button>
             </div>
 
@@ -118,13 +121,19 @@
                     帳單類型
                     <select id="billType" required>
                       <option value="credit-card">信用卡</option>
-                      <option value="utilities">水電費</option>
-                      <option value="telecom">電信費</option>
+                      <option value="utilities">水電、瓦斯與天然氣</option>
+                      <option value="telecom">電信與網路</option>
                       <option value="insurance">保險費</option>
-                      <option value="subscription">訂閱費</option>
+                      <option value="subscription">訂閱與會員</option>
                       <option value="rent">房租</option>
                       <option value="management">管理費</option>
                       <option value="loan">貸款</option>
+                      <option value="parking">停車／月租車位</option>
+                      <option value="education">教育／學費</option>
+                      <option value="tax">稅費（牌照稅／房屋稅／地價稅）</option>
+                      <option value="vehicle-fee">汽機車燃料使用費</option>
+                      <option value="social-insurance">健保／勞保費</option>
+                      <option value="shopping-installment">購物分期</option>
                       <option value="other">其他</option>
                     </select>
                   </label>
@@ -136,6 +145,44 @@
                     <span id="cardNameLabelText">帳單名稱（選填）</span>
                     <input id="cardName" type="text" placeholder="例如：U Bear 卡、家裡電費、手機門號，可不填" />
                   </label>
+                  <label>
+                    帳單模式
+                    <select id="billingMode" required>
+                      <option value="recurring">循環：已繳後建立下期</option>
+                      <option value="manual">手動：已繳後不建立下期</option>
+                    </select>
+                  </label>
+                  <label id="recurrenceIntervalField">
+                    重複週期
+                    <select id="recurrenceInterval">
+                      <option value="monthly">每月</option>
+                      <option value="bimonthly">每 2 個月</option>
+                      <option value="quarterly">每季 / 每 3 個月</option>
+                      <option value="semiannual">每半年</option>
+                      <option value="yearly">每年</option>
+                      <option value="custom">自訂月數</option>
+                    </select>
+                  </label>
+                  <label id="customCycleMonthsField" class="hidden">
+                    自訂間隔月數
+                    <input id="customCycleMonths" type="number" min="1" max="36" inputmode="numeric" placeholder="例如：4" />
+                  </label>
+                  <label>結束管理
+                    <select id="planType"><option value="none">持續循環／不指定結束</option><option value="installment">分期：依總期數結束</option><option value="subscription">到期日：依約停止續建</option></select>
+                  </label>
+                  <label data-plan-fields="installment" hidden>本次待繳第幾期<input id="currentPeriod" type="number" min="1" max="1200" step="1" value="1"></label>
+                  <label data-plan-fields="installment" hidden>總期數<input id="totalPeriods" type="number" min="1" max="1200" step="1" placeholder="例如：24、60、360"></label>
+                  <label data-plan-fields="subscription" hidden>到期日<input id="subscriptionEndDate" type="date"></label>
+                  <label data-plan-fields="subscription" hidden>提前幾天提醒續約<input id="renewalRemindDays" type="number" min="0" max="365" value="30"></label>
+                  <p class="field-note wide-field">金額為每期應繳金額；年繳、季繳等請在日期區填寫完整本期付款日期。使用自動續建需選「循環」帳單模式。分期最後一期繳清後不再續建；訂閱不建立超過到期日的帳單。續約後請編輯到期日及付款日。提醒會顯示於「待處理 → 訂閱與分期」。</p>
+
+                  <label data-type-fields="shopping-installment" hidden class="wide-field"><span><input id="trackingOnly" type="checkbox"> 已列入信用卡帳單，僅追蹤期數</span><small>不計入支出合計、類別分析及未來預估；確認本期後才推進期數。</small></label>
+                  <label data-type-fields="insurance" hidden>保障起日（選填）<input id="coverageStartDate" type="date"></label>
+                  <label data-type-fields="insurance" hidden>保障迄日（選填）<input id="coverageEndDate" type="date"></label>
+                  <p data-type-fields="insurance" hidden class="field-note wide-field">保障期間僅供備查，與繳費週期分開；不會依保障迄日自動終止繳費。</p>
+                  <label data-type-fields="rent" hidden>租約到期日（選填）<input id="leaseEndDate" type="date"></label>
+                  <p data-type-fields="rent" hidden class="field-note wide-field">租約到期日僅供備查；若希望停止續建，可在結束管理指定到期日。</p>
+
                 </div>
               </details>
 
@@ -168,7 +215,7 @@
                   <div id="rentExtraField" class="rent-extra-field hidden">
                     <div class="rent-extra-head">
                       <strong>房租額外費用</strong>
-                      <span>雙數月份可手動加水費、電費，系統會自動加總。</span>
+                      <span>收到帳單時可手動加水費、電費，系統會自動加總。</span>
                     </div>
                     <div class="rent-extra-grid">
                       <label>
@@ -218,28 +265,6 @@
                     </select>
                   </label>
                   <label>
-                    帳單模式
-                    <select id="billingMode" required>
-                      <option value="recurring">循環：已繳後建立下期</option>
-                      <option value="manual">手動：已繳後不建立下期</option>
-                    </select>
-                  </label>
-                  <label id="recurrenceIntervalField">
-                    重複週期
-                    <select id="recurrenceInterval">
-                      <option value="monthly">每月</option>
-                      <option value="bimonthly">每 2 個月</option>
-                      <option value="quarterly">每季 / 每 3 個月</option>
-                      <option value="semiannual">每半年</option>
-                      <option value="yearly">每年</option>
-                      <option value="custom">自訂月數</option>
-                    </select>
-                  </label>
-                  <label id="customCycleMonthsField" class="hidden">
-                    自訂間隔月數
-                    <input id="customCycleMonths" type="number" min="1" max="36" inputmode="numeric" placeholder="例如：4" />
-                  </label>
-                  <label>
                     提前提醒天數
                     <input id="remindDays" type="number" min="0" inputmode="numeric" value="7" required />
                   </label>
@@ -273,6 +298,7 @@
           </section>
 
           <section class="panel list-panel bill-view-panel active" data-bill-view-panel="list">
+            <div class="bill-list-search-bar">
             <div class="panel-title list-title">
               <h2>帳單清單</h2>
               <div class="list-tools">
@@ -280,14 +306,20 @@
                 <select id="typeFilterSelect" aria-label="篩選帳單類型">
                   <option value="all">全部類型</option>
                   <option value="credit-card">信用卡</option>
-                  <option value="utilities">水電費</option>
-                  <option value="telecom">電信費</option>
+                  <option value="utilities">水電、瓦斯與天然氣</option>
+                  <option value="telecom">電信與網路</option>
                   <option value="insurance">保險費</option>
-                  <option value="subscription">訂閱費</option>
+                  <option value="subscription">訂閱與會員</option>
                   <option value="rent">房租</option>
                   <option value="management">管理費</option>
                   <option value="loan">貸款</option>
-                  <option value="other">其他</option>
+                  <option value="parking">停車／月租車位</option>
+                      <option value="education">教育／學費</option>
+                      <option value="tax">稅費（牌照稅／房屋稅／地價稅）</option>
+                      <option value="vehicle-fee">汽機車燃料使用費</option>
+                      <option value="social-insurance">健保／勞保費</option>
+                      <option value="shopping-installment">購物分期</option>
+                      <option value="other">其他</option>
                 </select>
                 <select id="filterSelect" aria-label="篩選狀態">
                   <option value="all">全部狀態</option>
@@ -297,6 +329,7 @@
                   <option value="overdue">已逾期</option>
                 </select>
               </div>
+            </div>
             </div>
             <div class="bill-filter-chips" aria-label="快速篩選帳單">
               <button type="button" class="bill-filter-chip active" data-bill-filter-chip="all">全部 <b id="chipAllCount">0</b></button>
@@ -311,6 +344,8 @@
                 <span>全選目前清單</span>
               </label>
               <span id="selectedBillsCount">已選 0 筆</span>
+              <strong id="selectedBillsTotal" aria-live="polite">NT$0</strong>
+              <button type="button" id="clearBillSelection" class="small-btn">清除選取</button>
               <button id="markSelectedBillsPaidBtn" class="small-btn pay" type="button" disabled>批次標記已繳</button>
               <button id="uploadSelectedBillsCalendarBtn" class="small-btn" type="button" disabled>批次加入日曆</button>
               <button id="deleteSelectedBillsBtn" class="small-btn delete" type="button" disabled>批次刪除</button>
@@ -607,6 +642,7 @@
             </div>
           </div>
 
+          <section class="setting-card local-versions"><h3>備份版本與還原前快照</h3><p class="section-desc">保留最近 30 份本機版本，包含資料變更前快照與手動版本。還原、合併或刪除造成資料變更前，會保留先前已儲存資料。清除網站資料會一併刪除這些版本，請另外匯出 JSON 或備份到 Drive。版本不隨一般 JSON／Drive 備份移轉。</p><button id="createLocalVersion" type="button" class="small-btn">立即建立版本</button><div id="localVersionList" aria-live="polite"></div></section>
           <section id="backupReminder" class="backup-reminder hidden" aria-live="polite">
             <div>
               <strong>建議備份資料</strong>

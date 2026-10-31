@@ -1,4 +1,4 @@
-const CACHE_NAME = 'payment-manager-v45-history-analytics';
+const CACHE_NAME = 'payment-manager-v52-mobile-list';
 const ASSETS = [
   "./",
   "./index.html",

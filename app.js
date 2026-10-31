@@ -145,6 +145,8 @@ let selectedAccountIds = new Set();
 let selectedBillIds = new Set();
 let selectedMonthDueIds = new Set();
 let activeDashboardFilter = "";
+let activeBillView = "list";
+let activeTodoKind = "urgent";
 
 const ACCOUNT_MAX_UNLOCK_ATTEMPTS = 5;
 const ACCOUNT_LOCKOUT_MS = 60 * 60 * 1000;
@@ -167,11 +169,11 @@ const BILL_TYPE_CONFIGS = {
     defaultAmountMode: "variable",
     bankLabel: "繳費單位",
     cardLabel: "帳單名稱 / 戶號備註（選填）",
-    bankPlaceholder: "例如：台電、自來水、瓦斯公司",
-    cardPlaceholder: "例如：家裡電費、租屋處水費，可不填",
+    bankPlaceholder: "例如：台電、自來水、瓦斯或天然氣公司",
+    cardPlaceholder: "例如：家裡電費、瓦斯費、天然氣費，可不填",
     title: "截止日與金額",
-    hint: "水電瓦斯通常只需要繳費截止日與本期金額，不需要填信用卡帳單日。",
-    note: "水電費屬於每期金額可能不同的帳單，已繳後建立下期時金額會清空，方便下期重新輸入。"
+    hint: "水電、瓦斯與天然氣通常只需要繳費截止日與本期金額，不需要填信用卡帳單日。",
+    note: "水電、瓦斯與天然氣屬於每期金額可能不同的帳單，已繳後建立下期時金額會清空，方便下期重新輸入。"
   },
   telecom: {
     schedule: "due-only",
@@ -181,8 +183,8 @@ const BILL_TYPE_CONFIGS = {
     bankPlaceholder: "例如：中華電信、遠傳、台灣大哥大",
     cardPlaceholder: "例如：手機門號、家用網路，可不填",
     title: "截止日與金額",
-    hint: "電信費通常只需要繳費截止日與本期金額。若每月固定也可以把金額模式改成固定。",
-    note: "電信費預設為浮動金額，也可改為固定金額。"
+    hint: "電信與網路通常只需要繳費截止日與本期金額。若每月固定也可以把金額模式改成固定。",
+    note: "電信與網路預設為浮動金額，也可改為固定金額。"
   },
   insurance: {
     schedule: "due-only",
@@ -203,8 +205,8 @@ const BILL_TYPE_CONFIGS = {
     bankPlaceholder: "例如：Netflix、Spotify、iCloud",
     cardPlaceholder: "例如：家庭方案、雲端空間，可不填",
     title: "每月扣款日與金額",
-    hint: "訂閱制只需要每月扣款日與固定金額，不需要填帳單日。",
-    note: "訂閱制會依每月扣款日建立下期，金額預設固定保留。"
+    hint: "訂閱制只需要付款日期與每期金額，可在基本資料選月繳或年繳等週期。",
+    note: "訂閱與會員依所選週期建立下期；可設定到期日及續約提醒。"
   },
   rent: {
     schedule: "monthly",
@@ -214,7 +216,7 @@ const BILL_TYPE_CONFIGS = {
     bankPlaceholder: "例如：房東王先生、台中租屋處",
     cardPlaceholder: "例如：每月房租，可不填",
     title: "每月付款日與房租總額",
-    hint: "房租可填固定房租，雙數月份再手動加上水費與電費，系統會自動加總本期應繳。",
+    hint: "房租可填固定房租，收到帳單時再手動加上水費與電費，系統會自動加總本期應繳。",
     note: "房租不需要帳單日；固定房租會保留到下期，水費與電費會在建立下期時清空。"
   },
   management: {
@@ -225,8 +227,8 @@ const BILL_TYPE_CONFIGS = {
     bankPlaceholder: "例如：XX 社區管委會",
     cardPlaceholder: "例如：每月管理費，可不填",
     title: "每月付款日與金額",
-    hint: "管理費屬於每月固定付款，只需要設定每月幾號付款。",
-    note: "管理費不需要帳單日，系統會依每月付款日建立下一期，金額預設固定保留。"
+    hint: "管理費可選每月、每季或自訂週期；季繳請填完整本期付款日期。",
+    note: "管理費不需要帳單日，依所選週期續建，固定金額會保留。"
   },
   loan: {
     schedule: "monthly",
@@ -236,7 +238,7 @@ const BILL_TYPE_CONFIGS = {
     bankPlaceholder: "例如：房貸銀行、車貸公司",
     cardPlaceholder: "例如：房貸、車貸、分期，可不填",
     title: "每月扣款日與金額",
-    hint: "貸款通常是每月固定扣款，設定每月扣款日即可。若金額會變動，可改成浮動金額。",
+    hint: "貸款請填本次待繳第幾期、總期數、本期付款日期及每期金額。既有未設定期數的貸款可在結束管理選「分期」。",
     note: "貸款預設為固定金額，下期會保留金額。"
   },
   other: {
@@ -252,9 +254,21 @@ const BILL_TYPE_CONFIGS = {
   }
 };
 
+Object.assign(BILL_TYPE_CONFIGS, {"parking": {"schedule": "monthly", "defaultAmountMode": "fixed", "bankLabel": "停車場 / 管理單位", "cardLabel": "項目名稱（選填）", "bankPlaceholder": "停車場 / 管理單位", "cardPlaceholder": "例如：停車／月租車位", "title": "本期付款日與金額", "hint": "請依實際帳單設定付款日期、金額及重複週期。", "note": "日期與週期由你依帳單設定；一次性費用請選手動、不建立下期。"}, "education": {"schedule": "due-only", "defaultAmountMode": "variable", "bankLabel": "學校 / 補習班", "cardLabel": "項目名稱（選填）", "bankPlaceholder": "學校 / 補習班", "cardPlaceholder": "例如：教育／學費", "title": "本期付款日與金額", "hint": "請依實際帳單設定付款日期、金額及重複週期。", "note": "日期與週期由你依帳單設定；一次性費用請選手動、不建立下期。"}, "tax": {"schedule": "due-only", "defaultAmountMode": "variable", "bankLabel": "稽徵機關", "cardLabel": "項目名稱（選填）", "bankPlaceholder": "稽徵機關", "cardPlaceholder": "例如：汽車牌照稅、房屋稅、地價稅", "title": "本期付款日與金額", "hint": "請依實際帳單設定付款日期、金額及重複週期。", "note": "日期與週期由你依帳單設定；一次性費用請選手動、不建立下期。"}, "vehicle-fee": {"schedule": "due-only", "defaultAmountMode": "variable", "bankLabel": "繳費單位", "cardLabel": "項目名稱（選填）", "bankPlaceholder": "繳費單位", "cardPlaceholder": "例如：汽機車燃料使用費", "title": "本期付款日與金額", "hint": "請依實際帳單設定付款日期、金額及重複週期。", "note": "日期與週期由你依帳單設定；一次性費用請選手動、不建立下期。"}, "social-insurance": {"schedule": "due-only", "defaultAmountMode": "variable", "bankLabel": "投保 / 繳費單位", "cardLabel": "項目名稱（選填）", "bankPlaceholder": "投保 / 繳費單位", "cardPlaceholder": "例如：健保／勞保費", "title": "本期付款日與金額", "hint": "請依實際帳單設定付款日期、金額及重複週期。", "note": "日期與週期由你依帳單設定；一次性費用請選手動、不建立下期。"}, "shopping-installment": {"schedule": "monthly", "defaultAmountMode": "fixed", "bankLabel": "商家 / 分期單位", "cardLabel": "項目名稱（選填）", "bankPlaceholder": "商家 / 分期單位", "cardPlaceholder": "例如：購物分期", "title": "本期付款日與金額", "hint": "請依實際帳單設定付款日期、金額及重複週期。", "note": "已列入信用卡帳單的分期，請勾選僅追蹤，避免重複計入支出。"}});
+
 const FIXED_PAYMENT_TYPES = new Set(["rent", "management", "subscription", "loan"]);
 
 const fields = {
+  trackingOnly: document.querySelector("#trackingOnly"),
+  coverageStartDate: document.querySelector("#coverageStartDate"),
+  coverageEndDate: document.querySelector("#coverageEndDate"),
+  leaseEndDate: document.querySelector("#leaseEndDate"),
+
+  planType: document.querySelector("#planType"),
+  totalPeriods: document.querySelector("#totalPeriods"),
+  currentPeriod: document.querySelector("#currentPeriod"),
+  subscriptionEndDate: document.querySelector("#subscriptionEndDate"),
+  renewalRemindDays: document.querySelector("#renewalRemindDays"),
   cardId: document.querySelector("#cardId"),
   billType: document.querySelector("#billType"),
   bankName: document.querySelector("#bankName"),
@@ -491,6 +505,8 @@ const DB_NAME = "payment-manager-db";
 const DB_VERSION = 1;
 const DB_STORE = "keyval";
 const MAIN_STATE_ID = STORAGE_KEY;
+const SNAPSHOT_ID = "payment-manager-versions-v1";
+const MAX_SNAPSHOTS = 30;
 const NOTIFIED_ID = "payment-manager-notified-v1";
 let dbPromise = null;
 
@@ -533,12 +549,30 @@ async function idbGet(id) {
   });
 }
 
-async function idbSet(id, value) {
+function makeSnapshot(value, reason) {
+  return { id: crypto.randomUUID(), createdAt: new Date().toISOString(), reason,
+    data: JSON.parse(JSON.stringify(value)) };
+}
+
+async function idbSet(id, value, reason = "自動儲存前") {
   const db = await openAppDatabase();
   return new Promise((resolve, reject) => {
     const tx = db.transaction(DB_STORE, "readwrite");
     const store = tx.objectStore(DB_STORE);
-    store.put({ id, value, updatedAt: new Date().toISOString() });
+    const write = () => store.put({ id, value, updatedAt: new Date().toISOString() });
+    if (id === MAIN_STATE_ID) {
+      const previous = store.get(id);
+      previous.onsuccess = () => {
+        const old = previous.result?.value;
+        if (!old || JSON.stringify(old) === JSON.stringify(value)) { write(); return; }
+        const versions = store.get(SNAPSHOT_ID);
+        versions.onsuccess = () => {
+          const list = Array.isArray(versions.result?.value) ? versions.result.value : [];
+          store.put({ id: SNAPSHOT_ID, value: [makeSnapshot(old, reason), ...list].slice(0, MAX_SNAPSHOTS) });
+          write();
+        };
+      };
+    } else write();
     tx.oncomplete = () => resolve(true);
     tx.onerror = () => reject(tx.error || new Error("IndexedDB 儲存失敗。"));
     tx.onabort = () => reject(tx.error || new Error("IndexedDB 儲存中止。"));
@@ -594,26 +628,38 @@ function defaultSettings() {
   };
 }
 
-function saveState() {
+// Resolve with an explicit result; failed writes must never look successful.
+function saveState(reason = "自動儲存前") {
   const payload = { cards, history, encryptedAccounts, settings };
-
-  // 舊版資料如果還沒輸入主密碼完成加密，先保留在 accounts，避免使用者新增帳單時誤刪舊帳號。
-  // 一旦成功解鎖並加密，legacyAccounts 會被清空，之後 localStorage 就不再保存明文帳號。
-  if (!encryptedAccounts && legacyAccounts.length > 0) {
-    payload.accounts = legacyAccounts;
-  }
-
-  saveState.lastSavePromise = idbSet(MAIN_STATE_ID, payload).catch(error => {
-    console.error("IndexedDB 儲存失敗：", error);
-    if (typeof showAppToast === "function") {
-      showAppToast("資料儲存失敗，請確認瀏覽器儲存空間或權限。", "danger");
-    }
-  });
-
-  return saveState.lastSavePromise;
+  if (!encryptedAccounts && legacyAccounts.length > 0) payload.accounts = legacyAccounts;
+  return persistPayload(payload, reason);
 }
 
-saveState.lastSavePromise = Promise.resolve();
+function persistPayload(payload, reason = "自動儲存前") {
+  const snapshot = JSON.parse(JSON.stringify(payload));
+  const write = saveState.lastSavePromise.then(async () => {
+    try {
+      await idbSet(MAIN_STATE_ID, snapshot, reason);
+      saveState.lastError = null;
+      void renderBackupVersions();
+      return true;
+    } catch (error) {
+      saveState.lastError = error;
+      console.error("IndexedDB 儲存失敗：", error);
+      showAppToast("資料尚未儲存，請確認瀏覽器儲存空間或權限後重試。", "danger");
+      return false;
+    }
+  });
+  saveState.lastSavePromise = write;
+  return write;
+}
+
+saveState.lastSavePromise = Promise.resolve(true);
+saveState.lastError = null;
+
+async function requireSavedState() {
+  if (!await saveState()) throw new Error("本機資料儲存失敗，請重試。");
+}
 
 function normalizeState(data) {
   const importedCards = Array.isArray(data) ? data : data?.cards;
@@ -639,7 +685,7 @@ function isEncryptedAccountsPayload(payload) {
 }
 
 function normalizeBillType(type) {
-  const allowed = ["credit-card", "utilities", "telecom", "insurance", "subscription", "rent", "management", "loan", "other"];
+  const allowed = Object.keys(BILL_TYPE_CONFIGS);
   return allowed.includes(type) ? type : "credit-card";
 }
 
@@ -732,13 +778,19 @@ function getNextDueDateFromDay(day, baseDate = new Date()) {
 function getBillTypeText(type) {
   return {
     "credit-card": "信用卡",
-    utilities: "水電費",
-    telecom: "電信費",
+    utilities: "水電、瓦斯與天然氣",
+    telecom: "電信與網路",
     insurance: "保險費",
-    subscription: "訂閱費",
+    subscription: "訂閱與會員",
     rent: "房租",
     management: "管理費",
     loan: "貸款",
+    "parking": "停車／月租車位",
+    "education": "教育／學費",
+    "tax": "稅費（牌照稅／房屋稅／地價稅）",
+    "vehicle-fee": "汽機車燃料使用費",
+    "social-insurance": "健保／勞保費",
+    "shopping-installment": "購物分期",
     other: "其他"
   }[normalizeBillType(type)] || "信用卡";
 }
@@ -865,7 +917,7 @@ function setAccountVaultSecurity(nextSecurity) {
     ...getAccountVaultSecurity(),
     ...(nextSecurity || {})
   };
-  saveState();
+  void saveState();
 }
 
 function getAccountLockoutRemainingMs() {
@@ -933,7 +985,7 @@ async function resetEncryptedAccountVault() {
   resetAccountForm();
   hideChangeMasterPasswordForm();
   resetAccountUnlockAttempts();
-  saveState();
+  if (!await saveState()) return false;
   updateAccountVaultUI();
   renderAccounts();
   setAccountVaultStatus("帳號資料已刪除。請輸入新的主密碼重新建立帳號資料庫。", "success");
@@ -952,7 +1004,7 @@ async function saveEncryptedAccounts() {
     encryptedAccounts?.salt || ""
   );
   legacyAccounts = [];
-  saveState();
+  if (!await saveState()) return false;
   return true;
 }
 
@@ -980,7 +1032,7 @@ async function unlockAccountVault(masterPassword) {
       accountVaultUnlocked = true;
       accountVaultPasswordCache = password;
       resetAccountUnlockAttempts();
-      saveState();
+      if (!await saveState()) return false;
       setAccountVaultStatus("帳號資料已建立加密保護。", "success");
       updateAccountVaultUI();
       renderAccounts();
@@ -1048,7 +1100,7 @@ async function changeAccountMasterPassword(nextPassword, confirmPassword) {
     encryptedAccounts = await encryptAccountsData(accounts, newPassword);
     accountVaultPasswordCache = newPassword;
     legacyAccounts = [];
-    saveState();
+    if (!await saveState()) return false;
     hideChangeMasterPasswordForm();
     setAccountVaultStatus("主密碼已更新，之後請使用新主密碼解鎖。", "success");
     return true;
@@ -1185,6 +1237,12 @@ function getRentBreakdownText(card) {
   return parts.join(" + ");
 }
 
+function normalizeAnchorDay(value, dateString) {
+  const day = Number(value);
+  return Number.isInteger(day) && day >= 1 && day <= 31
+    ? day : Number(String(dateString).slice(-2));
+}
+
 function normalizeCard(card) {
   if (!card || typeof card !== "object") return null;
   if (!String(card.bankName || "").trim()) return null;
@@ -1202,12 +1260,27 @@ function normalizeCard(card) {
   return {
     id: String(card.id || crypto.randomUUID()),
     billType,
+    trackingOnly: billType === "shopping-installment" && card.trackingOnly === true,
+    coverageStartDate: billType === "insurance" && isValidDateString(card.coverageStartDate) ? card.coverageStartDate : "",
+    coverageEndDate: billType === "insurance" && isValidDateString(card.coverageEndDate) ? card.coverageEndDate : "",
+    leaseEndDate: billType === "rent" && isValidDateString(card.leaseEndDate) ? card.leaseEndDate : "",
     bankName: String(card.bankName).trim(),
     cardName: String(card.cardName || "").trim(),
     statementDate: creditCardBill ? card.statementDate : "",
     dueDate: creditCardBill ? moveWeekendToNextBusinessDay(card.dueDate) : card.dueDate,
     recurringDay,
+    dueDay: monthlyPayment ? recurringDay : normalizeAnchorDay(card.dueDay, card.dueDate),
+    dueCycleDate: isValidDateString(card.dueCycleDate) ? card.dueCycleDate : card.dueDate,
+    statementDay: creditCardBill ? normalizeAnchorDay(card.statementDay, card.statementDate) : 0,
     amount: normalizedAmount,
+    amountPending: typeof card.amountPending === "boolean" ? card.amountPending : normalizedAmount === 0,
+    lastPaymentHistoryId: String(card.lastPaymentHistoryId || ""),
+    planType: ["installment", "subscription"].includes(card.planType) ? card.planType : "none",
+    totalPeriods: Math.max(1, Math.min(1200, Math.trunc(Number(card.totalPeriods) || 12))),
+    currentPeriod: Math.max(1, Math.min(1200, Math.trunc(Number(card.currentPeriod) || 1))),
+    subscriptionEndDate: isValidDateString(card.subscriptionEndDate) ? card.subscriptionEndDate : "",
+    renewalRemindDays: Math.max(0, Math.min(365, Math.trunc(Number(card.renewalRemindDays ?? 30)))),
+    cycleCompleted: Boolean(card.cycleCompleted),
     rentBaseAmount: billType === "rent" ? rentAmounts.base : 0,
     rentWaterAmount: billType === "rent" ? rentAmounts.water : 0,
     rentElectricAmount: billType === "rent" ? rentAmounts.electric : 0,
@@ -1237,6 +1310,10 @@ function normalizeHistoryItem(item) {
   if (!String(item.bankName || "").trim() || !isValidDateString(item.dueDate)) return null;
   return {
     id: String(item.id || crypto.randomUUID()),
+    sourceCardId: String(item.sourceCardId || ""),
+    beforePayment: item.beforePayment ? normalizeCard(item.beforePayment) : null,
+    correctedAt: String(item.correctedAt || ""),
+    trackingOnly: normalizeBillType(item.billType) === "shopping-installment" && item.trackingOnly === true,
     billType: normalizeBillType(item.billType),
     bankName: String(item.bankName).trim(),
     cardName: String(item.cardName || "").trim(),
@@ -1273,7 +1350,7 @@ function updateMobileQuickNavActive(section, viewName) {
   const isBillSection = section === "bills";
   const isAccountSection = section === "accounts";
 
-  const shouldShowQuickNav = isBillSection || isAccountSection;
+  const shouldShowQuickNav = isAccountSection;
 
   if (mobileQuickNav) {
     mobileQuickNav.classList.toggle("active", shouldShowQuickNav);
@@ -1301,36 +1378,55 @@ function updateMobileQuickNavActive(section, viewName) {
   });
 }
 
-function scrollToBillView(targetView) {
-  const targetPanel = targetView === "form"
-    ? document.querySelector('#tab-bills [data-bill-view-panel="form"]')
-    : document.querySelector('#tab-bills [data-bill-view-panel="list"]');
-
-  if (!targetPanel) return;
-
-  const stickyOffset = window.matchMedia("(max-width: 640px)").matches ? 96 : 18;
-  const top = targetPanel.getBoundingClientRect().top + window.scrollY - stickyOffset;
-  window.scrollTo({ top: Math.max(top, 0), behavior: "smooth" });
+function scrollToBillView() {
+  const nav = document.querySelector(".bill-workspace-nav");
+  if (!nav) return;
+  const top = nav.getBoundingClientRect().top + window.scrollY - 8;
+  window.scrollTo({top:Math.max(0,top),behavior:"smooth"});
 }
 
 function switchBillView(viewName, options = {}) {
-  const targetView = viewName === "form" ? "form" : "list";
-
+  activeBillView = ["list","todo","forecast","form"].includes(viewName) ? viewName : "list";
   billSubtabButtons.forEach(button => {
-    const active = button.dataset.billView === targetView;
+    const active = button.dataset.billView === activeBillView;
     button.classList.toggle("active", active);
-    button.setAttribute("aria-selected", active ? "true" : "false");
+    button.setAttribute("aria-pressed", String(active));
+    button.removeAttribute("aria-selected");
   });
-
   billSubtabPanels.forEach(panel => {
-    panel.classList.toggle("active", panel.dataset.billViewPanel === targetView);
+    const active = panel.dataset.billViewPanel === activeBillView;
+    panel.classList.toggle("active", active); panel.hidden = !active;
   });
+  document.querySelectorAll("[data-bill-overview]").forEach(element => element.hidden = activeBillView !== "list");
+  updateMobileQuickNavActive("bills", activeBillView);
+  if (options.scroll !== false) requestAnimationFrame(scrollToBillView);
+}
 
-  updateMobileQuickNavActive("bills", targetView);
+function showTodoKind(kind, options = {}) {
+  activeTodoKind = ["urgent","overdue","week","pending","renewal"].includes(kind) ? kind : "urgent";
+  const section = ["overdue","week"].includes(activeTodoKind) ? "urgent" : activeTodoKind;
+  document.querySelectorAll("[data-todo-section]").forEach(element => element.hidden = element.dataset.todoSection !== section);
+  document.querySelectorAll("[data-todo-kind]").forEach(button => {
+    const active = button.dataset.todoKind === section;
+    button.classList.toggle("active",active);button.setAttribute("aria-pressed",String(active));
+  });
+  const title = document.querySelector("[data-todo-section=urgent] h2");
+  if (title) title.textContent = activeTodoKind === "overdue" ? "逾期帳單" : activeTodoKind === "week" ? "七天內到期" : "近期到期與逾期";
+  renderPriorityDueList();
+  switchBillView("todo", options);
+}
 
-  if (options.scroll !== false) {
-    requestAnimationFrame(() => scrollToBillView(targetView));
-  }
+function renderBillReminderStrip() {
+  const host = document.querySelector("#billReminderStrip");
+  if (!host) return;
+  const due = getPriorityDueCards();
+  const items = [
+    {kind:"overdue",label:"逾期",count:due.filter(card=>card.diffDays<0).length},
+    {kind:"week",label:"七天內",count:due.filter(card=>card.diffDays>=0).length},
+    {kind:"pending",label:"待補金額",count:cards.filter(card=>!card.isPaid && isAmountPending(card)).length},
+    {kind:"renewal",label:"訂閱與分期",count:new Set([...getRenewalReminders().map(item=>item.card.id), ...getInstallmentCards().filter(card=>!card.cycleCompleted).map(card=>card.id)]).size}
+  ];
+  host.innerHTML = items.filter(item=>item.count).map(item=>`<button type="button" class="reminder-chip reminder-${item.kind}" data-reminder-kind="${item.kind}">${item.label} <b>${item.count}</b></button>`).join("") || '<span class="reminder-clear">目前沒有待處理提醒</span>';
 }
 
 function setBillFormSectionsOpen(mode = "basic") {
@@ -1413,7 +1509,7 @@ function switchTab(tabName, options = {}) {
 function buildBackupPayload() {
   const backup = {
     app: "payment-manager",
-    version: 7,
+    version: 9,
     exportedAt: new Date().toISOString(),
     cards,
     history,
@@ -1428,7 +1524,7 @@ function buildBackupPayload() {
   return backup;
 }
 
-function exportData() {
+async function exportData() {
   const backup = buildBackupPayload();
 
   const blob = new Blob([JSON.stringify(backup, null, 2)], { type: "application/json" });
@@ -1441,7 +1537,7 @@ function exportData() {
   link.remove();
   URL.revokeObjectURL(url);
   settings.lastExportedAt = new Date().toISOString();
-  saveState();
+  if (!await saveState()) return false;
   renderBackupReminder();
   renderGoogleCalendarSettings();
   renderGoogleDriveSettings();
@@ -1490,58 +1586,32 @@ function buildImportPreviewMessage(imported) {
 }
 
 async function mergeImportedState(imported) {
-  const beforeCardIds = new Set(cards.map(item => item.id));
-  const beforeHistoryIds = new Set(history.map(item => item.id));
   const cardMap = new Map(cards.map(item => [item.id, item]));
   imported.cards.forEach(item => cardMap.set(item.id, item));
-  cards = [...cardMap.values()].sort((a, b) => new Date(a.dueDate) - new Date(b.dueDate));
-
   const historyMap = new Map(history.map(item => [item.id, item]));
   imported.history.forEach(item => historyMap.set(item.id, item));
-  history = [...historyMap.values()].sort((a, b) => new Date(b.paidAt || 0) - new Date(a.paidAt || 0));
-
-  if (!encryptedAccounts && imported.encryptedAccounts) {
-    encryptedAccounts = imported.encryptedAccounts;
-    legacyAccounts = [];
-    accounts = [];
-    accountVaultUnlocked = false;
-    accountVaultPasswordCache = "";
-  } else if (!encryptedAccounts && imported.legacyAccounts?.length) {
-    const accountMap = new Map(legacyAccounts.map(item => [item.id || `${item.service}:${item.username}`, item]));
-    imported.legacyAccounts.forEach(item => accountMap.set(item.id || `${item.service}:${item.username}`, item));
-    legacyAccounts = [...accountMap.values()];
-  }
-
-  settings = { ...settings, ...imported.settings, googleClientId: settings.googleClientId || imported.settings?.googleClientId || "" };
-  selectedAccountIds.clear();
-  resetForm();
-  resetAccountForm();
-  hideChangeMasterPasswordForm();
-  await saveState();
-  render();
-  updateAccountVaultUI();
-  return {
-    cards: cards.filter(item => !beforeCardIds.has(item.id) || imported.cards.some(importedCard => importedCard.id === item.id)).length,
-    history: history.filter(item => !beforeHistoryIds.has(item.id) || imported.history.some(importedItem => importedItem.id === item.id)).length
-  };
+  const legacyMap = new Map(legacyAccounts.map(item => [item.id, item]));
+  if (!encryptedAccounts && !imported.encryptedAccounts) imported.legacyAccounts.forEach(item => legacyMap.set(item.id, item));
+  await applyImportedState({
+    cards: [...cardMap.values()], history: [...historyMap.values()],
+    encryptedAccounts: encryptedAccounts || imported.encryptedAccounts,
+    legacyAccounts: encryptedAccounts || imported.encryptedAccounts ? [] : [...legacyMap.values()],
+    settings: { ...settings, ...imported.settings, googleClientId: settings.googleClientId || imported.settings?.googleClientId || "" }
+  }, "合併匯入前");
+  return { cards: imported.cards.length, history: imported.history.length };
 }
 
-async function applyImportedState(imported) {
-  cards = imported.cards;
-  history = imported.history;
-  encryptedAccounts = imported.encryptedAccounts || null;
-  legacyAccounts = imported.legacyAccounts || [];
-  settings = imported.settings || defaultSettings();
-  accounts = [];
-  accountVaultUnlocked = false;
-  accountVaultPasswordCache = "";
-  selectedAccountIds.clear();
-  resetForm();
-  resetAccountForm();
-  hideChangeMasterPasswordForm();
-  await saveState();
-  render();
-  updateAccountVaultUI();
+async function applyImportedState(imported, reason = "還原覆蓋前") {
+  const payload = { cards: imported.cards, history: imported.history,
+    encryptedAccounts: imported.encryptedAccounts || null, settings: imported.settings || defaultSettings() };
+  if (!payload.encryptedAccounts && imported.legacyAccounts?.length) payload.accounts = imported.legacyAccounts;
+  if (!await persistPayload(payload, reason)) throw new Error("儲存或還原前快照建立失敗，目前資料未被覆蓋。");
+  cards = imported.cards; history = imported.history;
+  encryptedAccounts = payload.encryptedAccounts; legacyAccounts = imported.legacyAccounts || [];
+  settings = payload.settings; accounts = []; accountVaultUnlocked = false; accountVaultPasswordCache = "";
+  selectedAccountIds.clear(); selectedBillIds.clear(); selectedMonthDueIds.clear();
+  resetForm(); resetAccountForm(); hideChangeMasterPasswordForm();
+  render(); updateAccountVaultUI();
 }
 
 async function importData(file) {
@@ -1648,12 +1718,12 @@ function getDiffDays(dueDateString) {
   return Math.ceil((dueDate - today) / (1000 * 60 * 60 * 24));
 }
 
-function addMonthsToDate(dateString, months = 1) {
+function addMonthsToDate(dateString, months = 1, anchorDay = Number(String(dateString).slice(-2))) {
   if (!isValidDateString(dateString)) return dateString;
   const [year, month, day] = dateString.split("-").map(Number);
   const targetMonthIndex = month - 1 + Math.max(1, Number(months || 1));
   const lastDayOfTargetMonth = new Date(year, targetMonthIndex + 1, 0).getDate();
-  const safeDay = Math.min(day, lastDayOfTargetMonth);
+  const safeDay = Math.min(Math.max(1, Math.min(31, Number(anchorDay) || day)), lastDayOfTargetMonth);
   return toDateInputValue(new Date(year, targetMonthIndex, safeDay));
 }
 
@@ -1663,8 +1733,13 @@ function addOneMonth(dateString) {
 
 function addPaymentHistory(card, paidAt = new Date().toISOString()) {
   const periodDate = isValidDateString(card.dueDate) ? card.dueDate : toDateInputValue(new Date());
+  const historyId = crypto.randomUUID();
+  const beforePayment = JSON.parse(JSON.stringify(card));
   history.unshift({
-    id: crypto.randomUUID(),
+    id: historyId,
+    sourceCardId: card.id,
+    beforePayment,
+    trackingOnly: card.trackingOnly === true,
     billType: card.billType || "credit-card",
     bankName: card.bankName,
     cardName: card.cardName,
@@ -1685,9 +1760,16 @@ function addPaymentHistory(card, paidAt = new Date().toISOString()) {
     paymentAccount: card.paymentAccount || "",
     paidAt
   });
+  card.lastPaymentHistoryId = historyId;
 }
 
 function moveToNextBillingCycle(card) {
+  if (!hasNextPlannedCycle(card)) {
+    markPaidWithoutNextCycle(card);
+    card.cycleCompleted = true;
+    clearGoogleSyncFields(card);
+    return;
+  }
   const previousStatementDate = card.statementDate;
   const previousDueDate = card.dueDate;
   const previousAmount = Number(card.amount || 0);
@@ -1702,9 +1784,14 @@ function moveToNextBillingCycle(card) {
   const cycleMonths = getRecurrenceMonths(card);
 
   addPaymentHistory(card, paidAt);
+  if (card.planType === "installment") card.currentPeriod += 1;
+  card.cycleCompleted = false;
 
-  card.statementDate = creditCardBill ? addMonthsToDate(card.statementDate, cycleMonths) : "";
-  card.dueDate = creditCardBill ? moveWeekendToNextBusinessDay(addMonthsToDate(card.dueDate, cycleMonths)) : addMonthsToDate(card.dueDate, cycleMonths);
+  card.statementDay = creditCardBill ? normalizeAnchorDay(card.statementDay, card.statementDate) : 0;
+  card.dueDay = monthlyPayment ? getMonthlyPaymentDay(card) : normalizeAnchorDay(card.dueDay, card.dueDate);
+  card.statementDate = creditCardBill ? addMonthsToDate(card.statementDate, cycleMonths, card.statementDay) : "";
+  card.dueCycleDate = addMonthsToDate(card.dueCycleDate || card.dueDate, cycleMonths, card.dueDay);
+  card.dueDate = creditCardBill ? moveWeekendToNextBusinessDay(card.dueCycleDate) : card.dueCycleDate;
   if (normalizeBillType(card.billType) === "rent") {
     card.rentBaseAmount = previousRentBaseAmount || previousAmount;
     card.rentWaterAmount = 0;
@@ -1716,6 +1803,7 @@ function moveToNextBillingCycle(card) {
     card.rentWaterAmount = 0;
     card.rentElectricAmount = 0;
   }
+  card.amountPending = normalizeBillType(card.billType) === "rent" ? false : (!carryAmount || Boolean(card.amountPending));
   card.minimumAmount = creditCardBill ? 0 : 0;
   if (!monthlyPayment) card.recurringDay = 0;
   card.isPaid = false;
@@ -1736,6 +1824,7 @@ function markPaidWithoutNextCycle(card) {
   const paidAt = new Date().toISOString();
   addPaymentHistory(card, paidAt);
   card.isPaid = true;
+  if (["installment", "subscription"].includes(card.planType) && !hasNextPlannedCycle(card)) card.cycleCompleted = true;
   card.lastPaidAt = paidAt;
   card.lastPaidSummary = {
     statementDate: card.statementDate,
@@ -1749,14 +1838,21 @@ function markPaidWithoutNextCycle(card) {
 }
 
 async function confirmAndMarkCardPaid(card) {
-  const isManualMode = card.billingMode === "manual";
-  const message = isManualMode
-    ? `確定「${getDisplayName(card)}」已繳費嗎？\n\n手動模式只會留下繳費紀錄，不會建立下一期帳單。`
+  if (isAmountPending(card)) {
+    await showAppAlert("請先補登金額；若確定為零元，請填入 0，再標記已繳。", { title: "金額尚未確認", type: "warning" });
+    return false;
+  }
+  if (card.isPaid) return false;
+  const isManualMode = card.billingMode === "manual" || !hasNextPlannedCycle(card);
+  const message = card.trackingOnly
+    ? `確認「${getDisplayName(card)}」本期已列入信用卡帳單？\n\n僅更新分期進度並保留追蹤紀錄，不增加支出。${isManualMode ? "本次不再建立下一期。" : "完成後建立下一期。"}`
+    : isManualMode
+    ? `確定「${getDisplayName(card)}」已繳費嗎？\n\n本次只會留下繳費紀錄，不會建立下一期帳單。`
     : `確定「${getDisplayName(card)}」已繳費，並建立下一期帳單嗎？`;
   const confirmed = await showAppConfirm(message, {
     title: "確認繳費狀態",
     type: "success",
-    confirmText: isManualMode ? "標記已繳" : "建立下一期"
+    confirmText: card.trackingOnly ? "確認本期" : isManualMode ? "標記已繳" : "建立下一期"
   });
   if (!confirmed) return false;
 
@@ -1771,18 +1867,26 @@ async function confirmAndMarkCardPaid(card) {
     return false;
   }
 
+  const previousHistory = [...history];
   if (isManualMode) {
     markPaidWithoutNextCycle(card);
+    if (card.planType !== "none" && !hasNextPlannedCycle(card)) card.cycleCompleted = true;
     if (cardSnapshot.googleCalendarEventId) clearGoogleSyncFields(card);
   } else {
     moveToNextBillingCycle(card);
   }
-  showAppToast("繳費狀態已更新。", "success");
+  if (!await saveState()) {
+    Object.keys(card).forEach(key => delete card[key]);
+    Object.assign(card, cardSnapshot);
+    history = previousHistory;
+    return false;
+  }
+  showAppToast(card.trackingOnly ? "分期追蹤已更新，不計入支出。" : "繳費狀態已更新。", "success");
   return true;
 }
 
 function getNotificationTier(card) {
-  if (card.isPaid) return { key: "paid", text: "已繳費", type: "success" };
+  if (card.isPaid) return { key: "paid", text: card.cycleCompleted ? "已結束" : "已繳費", type: "success" };
   const diffDays = getDiffDays(card.dueDate);
   if (diffDays < 0) return { key: "overdue", text: `已逾期 ${Math.abs(diffDays)} 天`, type: "danger" };
   if (diffDays === 0) return { key: "today", text: "今天截止", type: "danger" };
@@ -1829,7 +1933,7 @@ function getPriorityDueLabel(card) {
 
 function renderPriorityDueList() {
   if (!priorityDueList) return;
-  const list = getPriorityDueCards();
+  const list = getPriorityDueCards().filter(card => activeTodoKind === "overdue" ? card.diffDays < 0 : activeTodoKind === "week" ? card.diffDays >= 0 : true);
   if (priorityDueCount) priorityDueCount.textContent = String(list.length);
 
   if (list.length === 0) {
@@ -1839,9 +1943,9 @@ function renderPriorityDueList() {
   }
 
   priorityDueList.classList.remove("empty");
-  priorityDueList.innerHTML = list.slice(0, 5).map(card => {
+  priorityDueList.innerHTML = list.map(card => {
     const tone = card.diffDays <= 0 ? "danger" : card.diffDays <= 3 ? "warning" : "soon";
-    const amountText = Number(card.amount || 0) === 0 ? "金額待輸入" : formatMoney(card.amount);
+    const amountText = isAmountPending(card) ? "金額待輸入" : formatMoney(card.amount);
     return `
       <article class="priority-due-item ${tone}">
         <div class="priority-due-status">
@@ -1854,13 +1958,13 @@ function renderPriorityDueList() {
         </div>
         <b class="priority-due-amount">${escapeHtml(amountText)}</b>
         <div class="priority-due-actions">
-          ${Number(card.amount || 0) === 0 ? `<button type="button" class="small-btn" data-home-amount-id="${escapeHtml(card.id)}">填金額</button>` : ""}
+          ${isAmountPending(card) ? `<button type="button" class="small-btn" data-home-amount-id="${escapeHtml(card.id)}">填金額</button>` : ""}
           <button type="button" class="small-btn" data-home-detail-id="${escapeHtml(card.id)}">查看</button>
           <button type="button" class="small-btn pay" data-home-pay-id="${escapeHtml(card.id)}">已繳</button>
         </div>
       </article>
     `;
-  }).join("") + (list.length > 5 ? `<button type="button" class="priority-more" data-dashboard-filter="week">還有 ${list.length - 5} 筆近期帳單，查看完整清單</button>` : "");
+  }).join("");
 }
 
 function getCurrentMonthDueCards() {
@@ -1879,12 +1983,13 @@ function updateMonthDueSelection(list = getCurrentMonthDueCards()) {
   const availableIds = new Set(list.map(card => card.id));
   selectedMonthDueIds = new Set([...selectedMonthDueIds].filter(id => availableIds.has(id)));
   const selectedCards = list.filter(card => selectedMonthDueIds.has(card.id));
-  const total = selectedCards.reduce((sum, card) => sum + Number(card.amount || 0), 0);
+  const total = selectedCards.reduce((sum, card) => sum + getAccountingAmount(card), 0);
 
   monthDueSelection.hidden = list.length === 0;
   monthDueSelection.classList.toggle("has-selection", selectedCards.length > 0);
   monthDueSelectedCount.textContent = selectedCards.length;
-  monthDueSelectedTotal.textContent = formatMoney(total);
+  const pendingCount = selectedCards.filter(isAmountPending).length;
+  monthDueSelectedTotal.textContent = formatMoney(total) + (pendingCount ? `（另有 ${pendingCount} 筆待補）` : "");
   if (clearMonthDueSelectionBtn) clearMonthDueSelectionBtn.disabled = selectedCards.length === 0;
 }
 
@@ -1901,7 +2006,7 @@ function renderMonthDueList() {
   monthDueList.classList.remove("empty");
   monthDueList.innerHTML = list.map(card => {
     const selected = selectedMonthDueIds.has(card.id);
-    const amountText = Number(card.amount || 0) === 0 ? "待輸入" : formatMoney(card.amount);
+    const amountText = isAmountPending(card) ? "待輸入" : formatMoney(card.amount);
     return `
     <button type="button" class="month-due-item${selected ? " selected" : ""}" data-month-due-select="${escapeHtml(card.id)}" aria-pressed="${selected ? "true" : "false"}">
       <span class="month-due-check" aria-hidden="true">${selected ? "✓" : ""}</span>
@@ -1936,15 +2041,15 @@ function getBillListAmountHtml(card) {
   if (normalizeBillType(card.billType) === "rent") {
     const { base, water, electric } = getRentExtraAmounts(card);
     return `
-      <strong>${amount === 0 && !card.isPaid ? "待輸入" : formatMoney(amount)}</strong>
-      <div class="rent-quick-breakdown" aria-label="房租明細快速編輯">
+      <strong>${isAmountPending(card) && !card.isPaid ? "待輸入" : formatMoney(amount)}</strong>
+      <details class="rent-breakdown-fold"><summary>房租水電明細</summary><div class="rent-quick-breakdown" aria-label="房租明細快速編輯">
         ${getRentQuickEditButton(card, "base", base)}
         ${getRentQuickEditButton(card, "water", water)}
         ${getRentQuickEditButton(card, "electric", electric)}
-      </div>
+      </div></details>
     `;
   }
-  if (amount === 0 && !card.isPaid) {
+  if (isAmountPending(card) && !card.isPaid) {
     return `
       <button type="button" class="inline-amount-btn" data-action="quick-amount" data-id="${escapeHtml(card.id)}" aria-label="輸入 ${escapeHtml(getDisplayName(card))} 的繳費金額">
         待輸入
@@ -1956,7 +2061,7 @@ function getBillListAmountHtml(card) {
 
 function getRentQuickEditButton(card, part, amount) {
   const label = getRentPartLabel(part);
-  const text = Number(amount || 0) > 0 ? `${label} ${formatMoney(amount)}` : `${label} 待輸入`;
+  const text = part === "base" && isAmountPending(card) ? `${label} 待輸入` : `${label} ${formatMoney(amount)}`;
   return `
     <button type="button" class="rent-quick-btn ${Number(amount || 0) > 0 ? "" : "empty"}" data-action="quick-rent-amount" data-rent-part="${escapeHtml(part)}" data-id="${escapeHtml(card.id)}" aria-label="快速編輯 ${escapeHtml(getDisplayName(card))} 的${escapeHtml(label)}">
       ${escapeHtml(text)}
@@ -1983,7 +2088,7 @@ function showQuickAmountDialog(card, options = {}) {
             <span>${escapeHtml(label)}</span>
             <input type="number" inputmode="numeric" min="${allowZero ? 0 : 1}" step="1" id="quickAmountInput" placeholder="例如：10000" value="${currentAmount > 0 ? currentAmount : ""}" autocomplete="off" />
           </label>
-          <p class="quick-amount-hint">儲存後會直接更新清單，不需要進入編輯頁。${allowZero ? "若本期沒有水費或電費，可輸入 0 清空。" : ""}</p>
+          <p class="quick-amount-hint">儲存後會直接更新清單，不需要進入編輯頁。${allowZero ? "確定本期金額為零時，請輸入 0；空白不代表零元。" : ""}</p>
         </div>
         <div class="app-dialog-actions">
           <button type="button" class="secondary-btn" data-dialog-action="cancel">取消</button>
@@ -2006,7 +2111,7 @@ function showQuickAmountDialog(card, options = {}) {
     };
     const submit = () => {
       const amount = Math.round(Number(input?.value || 0));
-      if (!Number.isFinite(amount) || amount < min) {
+      if (!String(input?.value || "").trim() || !Number.isFinite(amount) || amount < min) {
         input?.classList.add("input-error");
         showAppToast(allowZero ? "請輸入 0 以上的金額。" : "請輸入大於 0 的金額。", "error");
         input?.focus();
@@ -2035,8 +2140,8 @@ function showQuickAmountDialog(card, options = {}) {
 }
 
 async function quickUpdateCardAmount(card) {
-  const amount = await showQuickAmountDialog(card);
-  if (!amount) return;
+  const amount = await showQuickAmountDialog(card, { min: 0, currentAmount: card.amount });
+  if (amount === null) return;
   const oldCard = { ...card };
   if (normalizeBillType(card.billType) === "rent") {
     card.rentBaseAmount = amount;
@@ -2046,7 +2151,8 @@ async function quickUpdateCardAmount(card) {
     card.amount = amount;
   }
   card.isPaid = false;
-  saveState();
+  card.amountPending = false;
+  if (!await saveState()) { Object.assign(card, oldCard); return false; }
   render();
   showAppToast("金額已更新。", "success");
   if (oldCard.googleCalendarEventId) {
@@ -2079,7 +2185,8 @@ async function quickUpdateRentPart(card, part) {
   const rentAmounts = getRentExtraAmounts(card);
   card.amount = rentAmounts.total;
   card.isPaid = false;
-  saveState();
+  if (safePart === "base") card.amountPending = false;
+  if (!await saveState()) { Object.assign(card, oldCard); return false; }
   render();
   showAppToast(`${label}已更新，本期房租合計 ${formatMoney(card.amount)}。`, "success");
   if (oldCard.googleCalendarEventId) {
@@ -2207,7 +2314,13 @@ function updateBillBulkToolbar(filteredCards = getFilteredCards()) {
   const totalSelectedCount = selectedBillIds.size;
 
   billBulkToolbar.classList.toggle("hidden", cards.length === 0);
-  if (selectedBillsCount) selectedBillsCount.textContent = `已選 ${totalSelectedCount} 筆`;
+  const selectedCards = cards.filter(card => selectedBillIds.has(card.id));
+  const pendingCount = selectedCards.filter(isAmountPending).length;
+  if (selectedBillsCount) selectedBillsCount.textContent = `已選 ${totalSelectedCount} 筆${totalSelectedCount > visibleSelectedCount ? "（含其他篩選）" : ""}`;
+  const total = document.querySelector("#selectedBillsTotal");
+  if (total) total.textContent = formatMoney(selectedCards.reduce((sum,card)=>sum+getAccountingAmount(card),0)) + (pendingCount ? `，另有 ${pendingCount} 筆待補` : "");
+  const clear = document.querySelector("#clearBillSelection");
+  if (clear) clear.disabled = totalSelectedCount === 0;
   [markSelectedBillsPaidBtn, uploadSelectedBillsCalendarBtn, deleteSelectedBillsBtn].forEach(button => {
     if (button) button.disabled = totalSelectedCount === 0;
   });
@@ -2224,12 +2337,18 @@ async function markSelectedBillsPaid() {
     showAppToast("已選帳單沒有需要標記的未繳項目。", "warning");
     return;
   }
+  if (selectedCards.some(isAmountPending)) {
+    await showAppAlert("已選帳單包含待補金額項目，請先補登金額再批次繳費。", { title: "金額尚未確認", type: "warning" });
+    return;
+  }
   const confirmed = await showAppConfirm(
     `確定要將已選的 ${selectedCards.length} 筆未繳帳單標記為已繳嗎？\n\n循環帳單會建立下一期；手動帳單只會留下繳費紀錄。`,
     { title: "批次標記已繳", type: "success", confirmText: "批次標記" }
   );
   if (!confirmed) return;
 
+  const beforeCards = JSON.parse(JSON.stringify(cards));
+  const beforeHistory = [...history];
   for (const card of selectedCards) {
     const cardSnapshot = { ...card };
     try {
@@ -2239,7 +2358,7 @@ async function markSelectedBillsPaid() {
         `「${getDisplayName(card)}」Google 日曆同步失敗，批次操作已停止：${error.message || "請稍後再試。"}`,
         { type: "danger", title: "Google 日曆同步失敗" }
       );
-      saveState();
+      if (!await saveState()) { cards = beforeCards; history = beforeHistory; render(); return false; }
       render();
       return;
     }
@@ -2251,9 +2370,10 @@ async function markSelectedBillsPaid() {
     }
   }
 
-  selectedBillIds.clear();
-  saveState();
+  if (!await saveState()) { cards = beforeCards; history = beforeHistory; render(); return false; }
   render();
+  selectedBillIds.clear();
+  updateBillBulkToolbar();
   showAppToast(`已批次更新 ${selectedCards.length} 筆帳單。`, "success");
 }
 
@@ -2292,7 +2412,7 @@ async function uploadSelectedBillsToCalendar() {
       return;
     }
   }
-  saveState();
+  if (!await saveState()) return false;
   render();
   showAppToast(`已同步 ${successCount} 筆帳單到 Google 日曆。`, "success");
 }
@@ -2322,17 +2442,17 @@ async function deleteSelectedBills() {
   const selectedIds = new Set(selectedCards.map(card => card.id));
   cards = cards.filter(card => !selectedIds.has(card.id));
   selectedBillIds.clear();
-  saveState();
+  if (!await saveState()) return false;
   render();
   showAppToast(`已刪除 ${selectedCards.length} 筆帳單。`, "success");
 }
 
 function renderDashboardSummary() {
-  const unpaid = cards.filter(card => !card.isPaid && isValidDateString(card.dueDate));
+  const unpaid = cards.filter(card => !card.trackingOnly && !card.isPaid && isValidDateString(card.dueDate));
   const overdue = unpaid.filter(card => getDiffDays(card.dueDate) < 0);
-  const monthUnpaid = getCurrentMonthDueCards();
-  const monthPaid = getCurrentMonthPaidHistory();
-  const sumAmount = list => list.reduce((sum, item) => sum + Number(item.amount || 0), 0);
+  const monthUnpaid = getCurrentMonthDueCards().filter(card => !card.trackingOnly);
+  const monthPaid = getCurrentMonthPaidHistory().filter(item => !item.trackingOnly);
+  const sumAmount = list => list.reduce((sum, item) => sum + getAccountingAmount(item), 0);
   const paidTotal = sumAmount(monthPaid);
   const monthUnpaidTotal = sumAmount(monthUnpaid);
 
@@ -2343,6 +2463,11 @@ function renderDashboardSummary() {
   if (dashboardElements.overdueCount) dashboardElements.overdueCount.textContent = overdue.length;
   if (dashboardElements.overdueAmount) dashboardElements.overdueAmount.textContent = formatMoney(sumAmount(overdue));
   if (dashboardElements.monthExpected) dashboardElements.monthExpected.textContent = formatMoney(paidTotal + monthUnpaidTotal);
+  const amountNotice = document.querySelector("#pendingAmountSummary");
+  if (amountNotice) {
+    const count = monthUnpaid.filter(isAmountPending).length;
+    amountNotice.textContent = count ? `本月另有 ${count} 筆金額待補；以上合計僅含已知金額。` : "本月待繳金額已填齊。";
+  }
 }
 
 function renderSummary() {
@@ -2426,6 +2551,23 @@ function getDisplayName(card) {
   return card.cardName ? `${card.bankName} ${card.cardName}` : card.bankName;
 }
 
+function getPaymentActionLabel(card) {
+  if (card.trackingOnly) return "確認本期已列入卡帳";
+  return card.billingMode !== "manual" && hasNextPlannedCycle(card) ? "已繳並建立下期" : "標記已繳";
+}
+
+function getMobileBillSummary(card, status) {
+  const rent = card.billType === "rent";
+  const amount = rent ? `<strong>${isAmountPending(card) && !card.isPaid ? "待輸入" : formatMoney(card.amount)}</strong>` : getBillListAmountHtml(card);
+  return `<div class="mobile-bill-summary">
+    <label class="mobile-bill-select"><input type="checkbox" data-bill-select="${escapeHtml(card.id)}" ${selectedBillIds.has(card.id) ? "checked" : ""} aria-label="選取 ${escapeHtml(getDisplayName(card))}"></label>
+    <button type="button" class="mobile-bill-name" data-action="detail" data-id="${escapeHtml(card.id)}" title="${escapeHtml(getDisplayName(card))}">${escapeHtml(getDisplayName(card))}</button>
+    <div class="mobile-bill-amount">${amount}${card.trackingOnly ? '<small>僅追蹤</small>' : ''}</div>
+    <span class="mobile-bill-date">${getDueDateLabel(card)} ${escapeHtml(card.dueDate)}</span>
+    <span class="badge ${status.type}">${status.text}</span>
+  </div>${rent ? `<div class="mobile-rent-extras" aria-label="房租水電金額，點選修改">${getRentQuickEditButton(card,"water",getRentPartAmount(card,"water"))}${getRentQuickEditButton(card,"electric",getRentPartAmount(card,"electric"))}<button type="button" class="small-btn" data-action="detail" data-id="${escapeHtml(card.id)}">明細</button></div>` : ''}`;
+}
+
 function renderCards() {
   updateBillFilterChips();
   const filteredCards = getFilteredCards();
@@ -2443,6 +2585,8 @@ function renderCards() {
     article.className = `bill-card bill-card-compact bill-type-${normalizedType} ${card.isPaid ? "paid" : ""} due-${dueTone}`;
     article.dataset.cardId = card.id;
     article.innerHTML = `
+      ${getMobileBillSummary(card, status)}
+      <div class="desktop-bill-summary">
       <div class="bill-top compact-top">
         <label class="bill-select-row" title="選取此帳單">
           <input type="checkbox" data-bill-select="${escapeHtml(card.id)}" ${selectedBillIds.has(card.id) ? "checked" : ""} />
@@ -2454,37 +2598,34 @@ function renderCards() {
         </div>
         <span class="badge ${status.type}">${status.text}</span>
       </div>
+      ${getPlanText(card) ? `<p class="plan-progress">${escapeHtml(getPlanText(card))}</p>` : ""}
       <div class="compact-bill-summary">
         <div>
           <span>${getDueDateLabel(card)}</span>
           <strong>${card.dueDate}</strong>
         </div>
         <div>
-          <span>應繳</span>
+          <span>${card.trackingOnly ? "追蹤金額（不計支出）" : "應繳"}</span>
           ${getBillListAmountHtml(card)}
         </div>
-        <div>
-          <span>方式</span>
-          <strong>${getPaymentMethodText(card)}</strong>
-        </div>
-        <div>
-          <span>金額模式</span>
-          <strong>${getAmountModeText(card)}</strong>
-        </div>
-        <div>
-          <span>週期</span>
-          <strong>${escapeHtml(getRecurrenceText(card))}</strong>
-        </div>
       </div>
-      ${card.paymentMethod === "auto" ? `<p class="compact-hint">自動扣繳，記得確認扣款。</p>` : ""}
-      ${card.googleCalendarEventId ? `<p class="compact-hint ${googleSync.type}">${escapeHtml(googleSync.text)}</p>` : ""}
-      <div class="bill-actions advanced-actions compact-actions">
-        <button class="small-btn" data-action="detail" data-id="${card.id}">詳情</button>
-        ${card.isPaid ? "" : `<button class="small-btn pay" data-action="next-cycle" data-id="${card.id}">${card.billingMode === "manual" ? "標記已繳" : "已繳並建立下期"}</button>`}
-        <button class="small-btn" data-action="google-calendar" data-id="${card.id}">${escapeHtml(googleSync.buttonText)}</button>
-        <button class="small-btn" data-action="edit" data-id="${card.id}">編輯</button>
-        <button class="small-btn delete" data-action="delete" data-id="${card.id}">刪除</button>
       </div>
+      <div class="bill-primary-actions">
+        ${card.isPaid ? "" : `<button type="button" class="small-btn pay" data-action="next-cycle" data-id="${escapeHtml(card.id)}">${getPaymentActionLabel(card)}</button>`}
+        <button type="button" class="small-btn calendar-action" data-action="google-calendar" data-id="${escapeHtml(card.id)}">${escapeHtml(googleSync.buttonText)}</button>
+      </div>
+      <details class="bill-more-details"><summary>詳情與更多操作</summary>
+        ${card.billType === "rent" ? `<div class="mobile-rent-extras">${getRentQuickEditButton(card,"base",getRentPartAmount(card,"base"))}</div>` : ""}
+        ${getPlanText(card) ? `<p class="mobile-plan-progress">${escapeHtml(getPlanText(card))}</p>` : ""}
+        <p class="compact-hint">${escapeHtml(getPaymentMethodText(card))} · ${escapeHtml(getAmountModeText(card))} · ${escapeHtml(getRecurrenceText(card))}</p>
+        ${card.note ? `<p class="compact-hint">${escapeHtml(card.note)}</p>` : ""}
+        ${card.googleCalendarEventId ? `<p class="compact-hint">${escapeHtml(googleSync.text)}</p>` : ""}
+        <div class="bill-secondary-actions">
+          <button type="button" class="small-btn" data-action="detail" data-id="${escapeHtml(card.id)}">查看詳情</button>
+          <button type="button" class="small-btn" data-action="edit" data-id="${escapeHtml(card.id)}">編輯</button>
+          <button type="button" class="small-btn delete" data-action="delete" data-id="${escapeHtml(card.id)}">刪除</button>
+        </div>
+      </details>
     `;
     cardList.appendChild(article);
   });
@@ -2497,6 +2638,10 @@ function buildBillDetailRows(card, googleSync) {
     ["帳單名稱", card.cardName || "未填"]
   ];
 
+  if (card.trackingOnly) rows.push(["統計方式", "僅追蹤，已含在信用卡帳單，不計支出"]);
+  if (getPlanText(card)) rows.push(["結束管理", getPlanText(card)]);
+  if (card.coverageStartDate || card.coverageEndDate) rows.push(["保障期間（備查）", `${card.coverageStartDate || "未填"} ～ ${card.coverageEndDate || "未填"}`]);
+  if (card.leaseEndDate) rows.push(["租約到期日（備查）", card.leaseEndDate]);
   if (isMonthlyPaymentType(card.billType)) {
     rows.push(["每月付款日", `每月 ${getMonthlyPaymentDay(card)} 號`]);
     rows.push(["本期付款日", card.dueDate]);
@@ -2508,7 +2653,7 @@ function buildBillDetailRows(card, googleSync) {
   }
 
   rows.push(
-    ["應繳金額", Number(card.amount || 0) === 0 ? "待輸入" : formatMoney(card.amount)],
+    ["應繳金額", isAmountPending(card) ? "待輸入" : formatMoney(card.amount)],
     ["金額模式", getAmountModeText(card)]
   );
   if (normalizeBillType(card.billType) === "rent") {
@@ -2617,11 +2762,16 @@ function getHistoryForMonth(monthKey) {
     .sort((a, b) => new Date(b.paidAt || 0) - new Date(a.paidAt || 0));
 }
 
+function getAccountingAmount(item) {
+  return item.trackingOnly ? 0 : Number(item.amount || 0);
+}
+
 function sumHistoryAmount(items) {
-  return items.reduce((sum, item) => sum + Number(item.amount || 0), 0);
+  return items.reduce((sum, item) => sum + getAccountingAmount(item), 0);
 }
 
 function renderHistoryCategoryAnalysis(monthHistory) {
+  monthHistory = monthHistory.filter(item => !item.trackingOnly);
   if (!historyCategoryList) return;
   historyCategoryList.innerHTML = "";
 
@@ -2703,7 +2853,8 @@ function renderHistory() {
   const previousMonthKey = shiftMonthKey(selectedHistoryMonth, -1);
   const previousMonthHistory = getHistoryForMonth(previousMonthKey);
   const previousTotal = sumHistoryAmount(previousMonthHistory);
-  const average = monthHistory.length ? monthTotal / monthHistory.length : 0;
+  const accountingCount = monthHistory.filter(item => !item.trackingOnly).length;
+  const average = accountingCount ? monthTotal / accountingCount : 0;
   const monthLabel = formatHistoryMonthLabel(selectedHistoryMonth);
 
   const monthPaidTotal = document.querySelector("#monthPaidTotal");
@@ -2755,7 +2906,12 @@ function renderHistory() {
         <strong>${escapeHtml(getDisplayName(item))}</strong>
         <span>${escapeHtml(getBillTypeText(item.billType))}｜歸屬 ${escapeHtml(formatDate(getHistoryPeriodDate(item)))}｜${formatPaidDate(item.paidAt)} 已繳</span>
       </div>
-      <b>${formatMoney(item.amount)}</b>
+      <b>${formatMoney(item.amount)}${item.trackingOnly ? "<small>僅追蹤・不計支出</small>" : ""}</b>
+      <div class="history-actions">
+        <button type="button" class="small-btn" data-history-edit="${escapeHtml(item.id)}">修正紀錄</button>
+        <button type="button" class="small-btn" data-history-undo="${escapeHtml(item.id)}" ${canUndoPayment(item) ? "" : "disabled"}>撤銷繳費</button>
+        <small>${item.correctedAt ? "已修正 · " : ""}${canUndoPayment(item) ? "可還原繳費前帳單" : item.beforePayment ? "僅能撤銷該帳單最新一筆；帳單須仍存在" : "舊紀錄無還原快照，可修正紀錄"}</small>
+      </div>
     `;
     historyList.appendChild(row);
   });
@@ -2766,6 +2922,297 @@ function renderHistory() {
     toggleHistoryBtn.textContent = isHistoryExpanded ? "收合紀錄" : `查看全部（共 ${monthHistory.length} 筆）`;
   }
 }
+
+function usesExplicitCycleDate() {
+  if (isMonthlyPaymentType(fields.billType?.value) && (fields.planType?.value === "installment" || fields.billingMode?.value === "manual")) return true;
+  return isMonthlyPaymentType(fields.billType?.value) && fields.billingMode?.value !== "manual" &&
+    getRecurrenceMonths({recurrenceInterval:fields.recurrenceInterval?.value, customCycleMonths:fields.customCycleMonths?.value}) > 1;
+}
+
+function updatePlanFields() {
+  const type = fields.planType?.value || "none";
+  document.querySelectorAll("[data-type-fields]").forEach(element => {
+    element.hidden = element.dataset.typeFields !== fields.billType.value;
+  });
+  document.querySelectorAll("[data-plan-fields]").forEach(element => {
+    element.hidden = element.dataset.planFields !== type;
+  });
+  if (fields.currentPeriod) fields.currentPeriod.required = type === "installment";
+  if (fields.totalPeriods) fields.totalPeriods.required = type === "installment";
+  if (fields.subscriptionEndDate) fields.subscriptionEndDate.required = type === "subscription";
+}
+
+function nextPlannedDates(card) {
+  const raw = addMonthsToDate(card.dueCycleDate || card.dueDate, getRecurrenceMonths(card),
+    isMonthlyPaymentType(card.billType) ? getMonthlyPaymentDay(card) : normalizeAnchorDay(card.dueDay, card.dueDate));
+  return { raw, due: isCreditCardBillType(card.billType) ? moveWeekendToNextBusinessDay(raw) : raw };
+}
+
+function hasNextPlannedCycle(card) {
+  if (card.planType === "installment" && card.currentPeriod >= card.totalPeriods) return false;
+  if (card.planType === "subscription" && card.subscriptionEndDate && nextPlannedDates(card).due > card.subscriptionEndDate) return false;
+  return true;
+}
+
+function getPlanText(card) {
+  if (card.planType === "installment") {
+    const remaining = Math.max(0, card.totalPeriods - card.currentPeriod + (card.isPaid ? 0 : 1));
+    return `第 ${card.currentPeriod} / ${card.totalPeriods} 期 · 尚餘 ${remaining} 期未繳${card.cycleCompleted ? " · 已結束" : ""}`;
+  }
+  if (card.planType === "subscription" && card.subscriptionEndDate) return `到期日 ${formatDate(card.subscriptionEndDate)} · 到期停止續建${card.cycleCompleted ? " · 本期已繳結束" : ""}`;
+  return "";
+}
+
+function getRenewalReminders(now = new Date()) {
+  const today = dateOnly(now);
+  return cards.filter(card => card.planType === "subscription" && card.subscriptionEndDate)
+    .map(card => ({card, days: Math.round((parseDateInput(card.subscriptionEndDate) - today) / 86400000)}))
+    .filter(item => item.days <= item.card.renewalRemindDays)
+    .sort((a,b) => a.days - b.days);
+}
+
+function getInstallmentCards() {
+  return cards.filter(card => card.planType === "installment" || ["loan", "shopping-installment"].includes(card.billType))
+    .sort((a,b) => Number(a.cycleCompleted) - Number(b.cycleCompleted) || a.dueDate.localeCompare(b.dueDate));
+}
+
+function renderRenewalReminders() {
+  const progress = document.querySelector("#installmentProgress");
+  if (progress) {
+    const installments = getInstallmentCards();
+    progress.innerHTML = installments.length ? installments.map(card => `<div class="pending-amount-row"><div><strong>${escapeHtml(getDisplayName(card))}</strong><span>${escapeHtml(getPlanText(card) || "尚未設定總期數，請編輯補登")}${card.trackingOnly ? " · 僅追蹤、不計支出" : ""}</span></div><button type="button" class="small-btn" data-plan-edit="${escapeHtml(card.id)}">編輯期數</button></div>`).join("") : '<p class="section-desc">目前沒有貸款或分期。</p>';
+  }
+  const host = document.querySelector("#renewalReminders");
+  if (!host) return;
+  const items = getRenewalReminders();
+  host.innerHTML = items.length ? items.map(({card,days}) => `<div class="pending-amount-row"><div><strong>${escapeHtml(getDisplayName(card))}</strong><span>${escapeHtml(formatDate(card.subscriptionEndDate))} 到期 · ${days < 0 ? `已到期 ${-days} 天` : days === 0 ? "今天到期" : `剩 ${days} 天`}</span></div><span class="pending-badge">確認是否續約</span></div>`).join("") : '<p class="section-desc">目前沒有需要確認續約的訂閱。</p>';
+}
+
+function forecastExpenses(baseDate = new Date(), sourceCards = cards) {
+  const first = new Date(baseDate.getFullYear(), baseDate.getMonth() + 1, 1);
+  const end = toDateInputValue(new Date(first.getFullYear(), first.getMonth() + 3, 1));
+  const start = toDateInputValue(first);
+  const months = Array.from({length:3}, (_,i) => ({key: getMonthKeyFromDate(new Date(first.getFullYear(), first.getMonth()+i,1)), known:0, pending:0, items:[]}));
+  for (const original of sourceCards) {
+    if (original.isPaid || original.cycleCompleted || original.trackingOnly) continue;
+    const card = {...original};
+    let future = false;
+    for (let step=0; step<2400 && card.dueDate < end; step++) {
+      if (card.planType === "subscription" && card.subscriptionEndDate && card.dueDate > card.subscriptionEndDate) break;
+      if (card.planType === "installment" && card.currentPeriod > card.totalPeriods) break;
+      if (card.dueDate >= start) {
+        const month = months.find(month => month.key === card.dueDate.slice(0,7));
+        if (month) {
+          const rent = card.billType === "rent";
+          const unknown = future ? (!shouldCarryAmount(card) || isAmountPending(original)) : isAmountPending(card);
+          const amount = unknown ? 0 : future && rent ? getRentExtraAmounts(original).base : Number(original.amount || 0);
+          const extrasPending = future && rent;
+          month.known += amount;
+          if (unknown || extrasPending) month.pending++;
+          month.items.push({id:card.id, name:getDisplayName(card), date:card.dueDate, amount, unknown, extrasPending, type:card.billType,
+            period:card.planType === "installment" ? `${card.currentPeriod}/${card.totalPeriods} 期` : ""});
+        }
+      }
+      if (card.billingMode === "manual" || !hasNextPlannedCycle(card)) break;
+      const next = nextPlannedDates(card);
+      if (next.due <= card.dueDate) break;
+      card.dueCycleDate = next.raw; card.dueDate = next.due;
+      if (card.planType === "installment") card.currentPeriod++;
+      future = true;
+    }
+  }
+  months.forEach(month => month.items.sort((a,b)=>a.date.localeCompare(b.date)));
+  return months;
+}
+
+function renderFutureExpenses() {
+  const host = document.querySelector("#futureExpenseList");
+  if (!host) return;
+  host.innerHTML = forecastExpenses().map(month => `<details class="forecast-month" open><summary><strong>${escapeHtml(formatHistoryMonthLabel(month.key))}</strong><b>${formatMoney(month.known)}</b><span>${month.items.length} 筆${month.pending ? ` · ${month.pending} 筆含待確認金額` : ""}</span></summary>${month.items.length ? month.items.map(item=>`<div class="forecast-row"><div><strong>${escapeHtml(item.name)}</strong><span>${escapeHtml(item.date)} · ${escapeHtml(getBillTypeText(item.type))} ${escapeHtml(item.period)}</span></div><b>${item.unknown ? "待確認" : formatMoney(item.amount)}${item.extrasPending ? '<small>另有水電待確認</small>' : ''}</b></div>`).join('') : '<p class="section-desc">目前沒有預排項目。</p>'}</details>`).join("");
+}
+
+let backupVersionsRenderId = 0;
+let versionActionBusy = false;
+async function renderBackupVersions() {
+  const host = document.querySelector("#localVersionList");
+  if (!host) return;
+  const request = ++backupVersionsRenderId;
+  try {
+    const values = await idbGet(SNAPSHOT_ID);
+    if (request !== backupVersionsRenderId) return;
+    const versions = Array.isArray(values) ? values : [];
+    host.innerHTML = versions.length ? versions.map(version=>`<div class="pending-amount-row"><div><strong>${escapeHtml(formatDateTime(version.createdAt))} · ${escapeHtml(version.reason)}</strong><span>${version.data.cards?.length || 0} 筆帳單 · ${version.data.history?.length || 0} 筆繳費紀錄</span></div><button type="button" class="small-btn" data-restore-version="${escapeHtml(version.id)}">還原此版本</button></div>`).join('') : '<p class="section-desc">尚無備份版本。可立即建立一份；後續資料變更前也會自動保留。</p>';
+  } catch {
+    if (request === backupVersionsRenderId) host.textContent = "無法讀取本機備份版本，請確認儲存權限。";
+  }
+}
+
+async function storeManualVersion() {
+  const db = await openAppDatabase();
+  return new Promise((resolve,reject)=>{
+    const tx=db.transaction(DB_STORE,"readwrite"); const store=tx.objectStore(DB_STORE);
+    const stateRequest=store.get(MAIN_STATE_ID);
+    stateRequest.onsuccess=()=>{
+      const state=stateRequest.result?.value;
+      if (!state) { tx.abort(); return; }
+      const versionsRequest=store.get(SNAPSHOT_ID);
+      versionsRequest.onsuccess=()=>{
+        const previous=Array.isArray(versionsRequest.result?.value)?versionsRequest.result.value:[];
+        store.put({id:SNAPSHOT_ID,value:[makeSnapshot(state,"手動建立"),...previous].slice(0,MAX_SNAPSHOTS)});
+      };
+    };
+    tx.oncomplete=()=>resolve(true);
+    tx.onerror=()=>reject(tx.error || new Error("無法建立版本"));
+    tx.onabort=()=>reject(tx.error || new Error("目前尚無已儲存的資料，請先新增帳單。"));
+  });
+}
+
+async function createLocalVersion() {
+  if (versionActionBusy) return;
+  versionActionBusy=true;
+  try {
+    await saveState.lastSavePromise;
+    const operation = saveState.lastSavePromise.then(()=>storeManualVersion());
+    saveState.lastSavePromise=operation.catch(()=>false);
+    await operation; await renderBackupVersions();
+    showAppToast("已建立本機備份版本。","success");
+  } catch(error) { await showAppAlert(error.message,{title:"備份未完成",type:"danger"}); }
+  finally {versionActionBusy=false;}
+}
+
+async function restoreLocalVersion(id) {
+  if (versionActionBusy) return false;
+  versionActionBusy=true;
+  try {
+    await saveState.lastSavePromise;
+    const versions=await idbGet(SNAPSHOT_ID);
+    const version=Array.isArray(versions)?versions.find(item=>item.id===id):null;
+    if (!version) throw new Error("此版本已不存在，請重新選取。");
+    const imported=readImportedState(version.data);
+    if (!imported) throw new Error("版本資料格式不正確。");
+    const confirmed=await showAppConfirm(`還原 ${formatDateTime(version.createdAt)} 的「${version.reason}」？\\n\\n將覆蓋目前 ${cards.length} 筆帳單與 ${history.length} 筆繳費紀錄，改為此版本的 ${imported.cards.length} 筆帳單與 ${imported.history.length} 筆紀錄。帳號密碼庫與設定也會還原，請使用該版本的主密碼。\\n目前資料會先保留為還原前快照。Google 日曆內容不會跟著回復，請另外核對。`,{title:"還原本機版本",type:"warning",confirmText:"建立快照並還原"});
+    if (!confirmed) return false;
+    await applyImportedState(imported,"本機版本還原前");
+    showAppToast("已還原；還原前資料也已保留，可從版本清單找回。","success");
+    return true;
+  } catch(error) {await showAppAlert(error.message,{title:"無法還原",type:"danger"});return false;}
+  finally {versionActionBusy=false;}
+}
+
+function isAmountPending(card) {
+  return typeof card.amountPending === "boolean" ? card.amountPending : Number(card.amount || 0) === 0;
+}
+
+function renderPendingAmounts() {
+  const container = document.querySelector("#pendingAmountList");
+  if (!container) return;
+  const list = cards.filter(card => !card.isPaid && isAmountPending(card))
+    .sort((a, b) => a.dueDate.localeCompare(b.dueDate));
+  document.querySelector("#pendingAmountCount").textContent = list.length;
+  container.innerHTML = list.length ? list.map(card => `
+    <article class="pending-amount-row">
+      <div><strong>${escapeHtml(getDisplayName(card))}</strong><span>${escapeHtml(getBillTypeText(card.billType))} · 截止 ${escapeHtml(formatDate(card.dueDate))}</span></div>
+      <span class="pending-badge">待補金額</span>
+      <button type="button" class="small-btn" data-home-amount-id="${escapeHtml(card.id)}">補登金額</button>
+    </article>`).join("") : '<p class="section-desc">目前沒有待補金額的帳單。</p>';
+}
+
+let historyActionBusy = false;
+function canUndoPayment(item) {
+  const card = cards.find(card => card.id === item.sourceCardId);
+  return Boolean(item.beforePayment && card && card.lastPaymentHistoryId === item.id);
+}
+
+async function undoPayment(id) {
+  if (historyActionBusy) return false;
+  historyActionBusy = true;
+  try {
+    const item = history.find(item => item.id === id);
+    if (!item || !canUndoPayment(item)) return false;
+    const confirmed = await showAppConfirm(
+      `撤銷「${getDisplayName(item)}」這筆繳費？\n\n將恢復繳費前的期別、金額及設定，並移除此筆繳費紀錄。繳費後對目前帳單的修改也會被取代。\nGoogle 日曆不會自動回復：如曾新增或刪除提醒，請另行檢查日曆，再重新上傳正確期別。`,
+      { title: "撤銷繳費", type: "warning", confirmText: "撤銷並還原" }
+    );
+    if (!confirmed || !canUndoPayment(item)) return false;
+    const beforeCards = cards;
+    const beforeHistory = history;
+    const restored = normalizeCard(item.beforePayment);
+    if (!restored || restored.id !== item.sourceCardId) return false;
+    clearGoogleSyncFields(restored);
+    cards = cards.map(card => card.id === item.sourceCardId ? restored : card);
+    history = history.filter(record => record.id !== id);
+    if (!await saveState()) { cards = beforeCards; history = beforeHistory; return false; }
+    render();
+    showAppToast("已撤銷繳費，恢復原本期別與金額。", "success");
+    return true;
+  } finally { historyActionBusy = false; }
+}
+
+async function updatePaymentHistory(id, values) {
+  const item = history.find(item => item.id === id);
+  if (!item) return false;
+  const amount = Number(values.amount);
+  if (!Number.isFinite(amount) || amount < 0 || !Number.isInteger(amount) || !isValidDateString(values.paidDate) || !isValidDateString(values.periodDate)) return false;
+  const updated = { ...item, amount, paidAt: values.paidDate + "T12:00:00", periodDate: values.periodDate, correctedAt: new Date().toISOString() };
+  if (item.billType === "rent") {
+    const parts = [values.rentBaseAmount, values.rentWaterAmount, values.rentElectricAmount].map(Number);
+    if (parts.some(value => !Number.isInteger(value) || value < 0) || parts.reduce((a, b) => a + b, 0) !== amount) return false;
+    [updated.rentBaseAmount, updated.rentWaterAmount, updated.rentElectricAmount] = parts;
+  }
+  const previousHistory = history;
+  history = history.map(record => record.id === id ? updated : record);
+  if (!await saveState()) { history = previousHistory; return false; }
+  return true;
+}
+
+async function editPaymentHistory(id) {
+  if (historyActionBusy) return;
+  const item = history.find(item => item.id === id);
+  if (!item) return;
+  historyActionBusy = true;
+  const { backdrop, dialog } = createDialogElements();
+  const rent = item.billType === "rent";
+  dialog.classList.add("history-edit-dialog");
+  dialog.innerHTML = `
+    <h3 id="appDialogTitle">修正繳費紀錄</h3>
+    <p>${escapeHtml(getDisplayName(item))}</p>
+    <p id="appDialogMessage" class="section-desc">修正金額與日期會更新月份分析，不會改動目前帳單或繳費前的還原快照。</p>
+    <form id="historyEditForm" class="history-edit-form">
+      <label>實際繳費日<input name="paidDate" type="date" required value="${escapeHtml(toDateInputValue(new Date(item.paidAt)))}"></label>
+      <label>歸屬日期<input name="periodDate" type="date" required value="${escapeHtml(getHistoryPeriodDate(item))}"></label>
+      ${rent ? ['rentBaseAmount','rentWaterAmount','rentElectricAmount'].map((key,index)=>`<label>${['房租','水費','電費'][index]}<input name="${key}" type="number" min="0" step="1" required value="${Number(item[key] || 0)}"></label>`).join('') : ''}
+      <label>已繳總額<input name="amount" type="number" min="0" step="1" required ${rent ? 'readonly' : ''} value="${Number(item.amount || 0)}"></label>
+      <p data-history-error role="alert"></p>
+      <div class="app-dialog-actions"><button type="button" class="secondary-btn" data-history-cancel>取消</button><button type="submit" class="primary-btn">儲存修正</button></div>
+    </form>`;
+  const editForm = dialog.querySelector("form");
+  let saving = false;
+  const finish = () => {
+    if (saving) return;
+    document.removeEventListener("keydown", onKey);
+    closeDialog(backdrop); historyActionBusy = false;
+  };
+  const onKey = event => { if (event.key === "Escape") finish(); };
+  document.addEventListener("keydown", onKey);
+  dialog.querySelector("[data-history-cancel]").addEventListener("click", finish);
+  backdrop.addEventListener("click", event => { if (event.target === backdrop) finish(); });
+  editForm.addEventListener("input", () => {
+    if (rent) editForm.elements.amount.value = ['rentBaseAmount','rentWaterAmount','rentElectricAmount'].reduce((sum,key)=>sum + Number(editForm.elements[key].value || 0),0);
+  });
+  editForm.addEventListener("submit", async event => {
+    event.preventDefault(); if (saving || !editForm.reportValidity()) return;
+    const values = Object.fromEntries(new FormData(editForm));
+    saving = true;
+    const controls = [...editForm.elements]; controls.forEach(control => control.disabled = true);
+    let saved = false;
+    try { saved = await updatePaymentHistory(id, values); }
+    finally { saving = false; controls.forEach(control => control.disabled = false); }
+    if (!saved) { dialog.querySelector("[data-history-error]").textContent = "尚未儲存，請確認資料或儲存空間後重試。"; return; }
+    finish(); render(); showAppToast("繳費紀錄已修正。", "success");
+  });
+  requestAnimationFrame(() => { backdrop.classList.add("show"); editForm.querySelector("input").focus(); });
+}
+
 function resetAccountForm() {
   if (!accountForm) return;
   accountForm.reset();
@@ -3144,6 +3591,11 @@ function syncMobileQuickNavFromActiveTab() {
 }
 
 function render() {
+  renderBillReminderStrip();
+  renderFutureExpenses();
+  renderRenewalReminders();
+  void renderBackupVersions();
+  renderPendingAmounts();
   renderSummary();
   renderCards();
   renderHistory();
@@ -3165,7 +3617,7 @@ function escapeHtml(value) {
 
 function updateDateInputConstraints() {
   if (!fields.statementDate || !fields.dueDate) return;
-  fields.dueDate.min = fields.statementDate.value || "";
+  fields.dueDate.min = isCreditCardBillType(fields.billType.value) ? fields.statementDate.value || "" : "";
 }
 
 function validateBillFormDates() {
@@ -3183,7 +3635,10 @@ function validateBillFormDates() {
     }
   }
 
-  if (monthlyPayment) {
+  if (usesExplicitCycleDate() && !isValidDateString(fields.dueDate?.value)) {
+    showAppAlert("請填寫本期付款日期，以便排定年繳或其他長週期支出。", { type: "warning" }); return false;
+  }
+  if (monthlyPayment && !usesExplicitCycleDate()) {
     const day = Number(fields.monthlyPaymentDay?.value || 0);
     if (day < 1 || day > 31) {
       showAppAlert("每月付款日請輸入 1 到 31 之間的數字。", { type: "warning", title: "付款日格式錯誤" });
@@ -3213,8 +3668,9 @@ function updateBillFormMode({ preserveAmountMode = false } = {}) {
   const dueOnly = scheduleType === "due-only";
 
   statementDateField?.classList.toggle("hidden", !creditCardBill);
-  dueDateField?.classList.toggle("hidden", monthlyPayment);
-  monthlyPaymentDayField?.classList.toggle("hidden", !monthlyPayment);
+  const explicitCycleDate = usesExplicitCycleDate();
+  dueDateField?.classList.toggle("hidden", monthlyPayment && !explicitCycleDate);
+  monthlyPaymentDayField?.classList.toggle("hidden", !monthlyPayment || explicitCycleDate);
   minimumAmountField?.classList.toggle("hidden", !creditCardBill);
   rentExtraField?.classList.toggle("hidden", billType !== "rent");
   paymentScheduleHint?.classList.remove("hidden");
@@ -3229,12 +3685,12 @@ function updateBillFormMode({ preserveAmountMode = false } = {}) {
   if (amountLabelText) amountLabelText.textContent = billType === "rent" ? "固定房租" : (config.defaultAmountMode === "fixed" ? "固定金額" : "應繳金額");
 
   if (fields.statementDate) fields.statementDate.required = creditCardBill;
-  if (fields.dueDate) fields.dueDate.required = !monthlyPayment;
-  if (fields.monthlyPaymentDay) fields.monthlyPaymentDay.required = monthlyPayment;
+  if (fields.dueDate) fields.dueDate.required = !monthlyPayment || explicitCycleDate;
+  if (fields.monthlyPaymentDay) fields.monthlyPaymentDay.required = monthlyPayment && !explicitCycleDate;
   if (fields.minimumAmount) fields.minimumAmount.required = false;
 
-  if (dateAmountTitle) dateAmountTitle.textContent = config.title;
-  if (dateAmountHint) dateAmountHint.textContent = config.hint;
+  if (dateAmountTitle) dateAmountTitle.textContent = explicitCycleDate ? "本期付款日期與金額" : config.title;
+  if (dateAmountHint) dateAmountHint.textContent = explicitCycleDate ? "請填完整付款日期，後續依所選月數延伸，保留原付款日。" : config.hint;
   if (paymentScheduleHint) paymentScheduleHint.textContent = config.note;
 
   if (fields.amountMode && (!preserveAmountMode || !fields.amountMode.value)) {
@@ -3252,7 +3708,51 @@ function updateBillFormMode({ preserveAmountMode = false } = {}) {
     if (fields.rentElectricAmount) fields.rentElectricAmount.value = "";
   }
   updateDateInputConstraints();
+  updatePlanFields();
   renderRentTotalPreview();
+}
+
+function editBill(card) {
+    fields.trackingOnly.checked = card.trackingOnly === true;
+    fields.coverageStartDate.value = card.coverageStartDate || "";
+    fields.coverageEndDate.value = card.coverageEndDate || "";
+    fields.leaseEndDate.value = card.leaseEndDate || "";
+    fields.planType.value = card.planType || "none";
+    fields.totalPeriods.value = card.planType === "installment" ? card.totalPeriods : "";
+    fields.currentPeriod.value = card.currentPeriod || 1;
+    fields.subscriptionEndDate.value = card.subscriptionEndDate || "";
+    fields.renewalRemindDays.value = card.renewalRemindDays ?? 30;
+    updatePlanFields();
+    fields.cardId.value = card.id;
+    fields.billType.value = card.billType || "credit-card";
+    fields.bankName.value = card.bankName;
+    fields.cardName.value = card.cardName;
+    fields.statementDate.value = card.statementDate || "";
+    fields.dueDate.value = card.dueDate;
+    fields.monthlyPaymentDay.value = isMonthlyPaymentType(card.billType) ? String(getMonthlyPaymentDay(card)) : "";
+    const rentAmounts = getRentExtraAmounts(card);
+    fields.amount.value = normalizeBillType(card.billType) === "rent"
+      ? (isAmountPending(card) ? "" : rentAmounts.base)
+      : (isAmountPending(card) ? "" : card.amount);
+    if (fields.rentWaterAmount) fields.rentWaterAmount.value = normalizeBillType(card.billType) === "rent" && rentAmounts.water > 0 ? rentAmounts.water : "";
+    if (fields.rentElectricAmount) fields.rentElectricAmount.value = normalizeBillType(card.billType) === "rent" && rentAmounts.electric > 0 ? rentAmounts.electric : "";
+    fields.amountMode.value = normalizeAmountMode(card.amountMode || getDefaultAmountMode(card.billType));
+    fields.minimumAmount.value = isCreditCardBillType(card.billType) ? (card.minimumAmount || "") : "";
+    fields.paymentMethod.value = card.paymentMethod || "manual";
+    fields.billingMode.value = card.billingMode || "recurring";
+    if (fields.recurrenceInterval) fields.recurrenceInterval.value = normalizeRecurrenceInterval(card.recurrenceInterval);
+    if (fields.customCycleMonths) fields.customCycleMonths.value = normalizeRecurrenceInterval(card.recurrenceInterval) === "custom" ? String(normalizeCustomCycleMonths(card.customCycleMonths)) : "";
+    fields.paymentAccount.value = card.paymentAccount || "";
+    fields.remindDays.value = card.remindDays ?? 3;
+    fields.note.value = card.note || "";
+    updateBillFormMode({ preserveAmountMode: true });
+    formTitle.textContent = "編輯帳單";
+    const formTabButton = document.querySelector('[data-bill-view="form"]');
+    if (formTabButton) formTabButton.textContent = "＋新增";
+    resetBtn.classList.remove("hidden");
+    setBillFormSectionsOpen("all");
+    switchTab("bills", { scroll: false });
+    switchBillView("form");
 }
 
 function resetForm() {
@@ -3271,9 +3771,10 @@ function resetForm() {
   if (fields.rentWaterAmount) fields.rentWaterAmount.value = "";
   if (fields.rentElectricAmount) fields.rentElectricAmount.value = "";
   updateBillFormMode();
+  updatePlanFields();
   formTitle.textContent = "新增帳單";
   const formTabButton = document.querySelector('[data-bill-view="form"]');
-  if (formTabButton) formTabButton.textContent = "新增帳單";
+  if (formTabButton) formTabButton.textContent = "＋新增";
   resetBtn.classList.add("hidden");
   setBillFormSectionsOpen("basic");
 }
@@ -3311,12 +3812,12 @@ function updateGoogleCalendarStatus(message = "") {
     : "尚未設定 OAuth Client ID。請先貼上 Google Cloud 的 Web OAuth Client ID。";
 }
 
-function saveGoogleCalendarClientId() {
+async function saveGoogleCalendarClientId() {
   const clientId = googleClientIdInput?.value.trim() || "";
   settings.googleClientId = clientId;
   googleTokenClient = null;
   googleAccessToken = "";
-  saveState();
+  if (!await saveState()) return false;
   updateGoogleCalendarStatus(clientId ? "OAuth Client ID 已儲存。" : "已清除 OAuth Client ID。");
   renderGoogleDriveSettings(clientId ? "OAuth Client ID 已儲存，可使用 Google Drive 雲端備份。" : "已清除 OAuth Client ID。");
   showAppToast(clientId ? "Google 服務設定已儲存。" : "Google 服務設定已清除。", "success");
@@ -3467,7 +3968,7 @@ async function backupToGoogleDrive() {
   }
 
   try {
-    await saveState.lastSavePromise;
+    if (!await saveState.lastSavePromise) throw new Error("上次本機儲存未成功，請先重試儲存再備份。");
     showAppToast("正在上傳 Google Drive 備份…", "success");
     renderGoogleDriveSettings("正在上傳 Google Drive 備份…");
 
@@ -3492,7 +3993,7 @@ async function backupToGoogleDrive() {
     settings.googleDriveBackupFileId = result.id || existing?.id || "";
     settings.lastGoogleDriveBackupAt = new Date().toISOString();
     settings.lastExportedAt = settings.lastGoogleDriveBackupAt;
-    saveState();
+    if (!await saveState()) return false;
     renderBackupReminder();
     renderGoogleDriveSettings(`Google Drive 備份完成：${formatDateTime(settings.lastGoogleDriveBackupAt)}`);
     showAppToast("Google Drive 備份完成。", "success");
@@ -3543,7 +4044,7 @@ async function restoreFromGoogleDrive() {
     await applyImportedState(imported);
     settings.googleDriveBackupFileId = file.id;
     settings.lastGoogleDriveBackupAt = file.modifiedTime || imported.settings?.lastGoogleDriveBackupAt || "";
-    await saveState();
+    await requireSavedState();
     render();
     renderGoogleDriveSettings("已從 Google Drive 還原備份。");
     showAppToast("已從 Google Drive 還原備份。", "success");
@@ -3581,7 +4082,7 @@ function buildGoogleCalendarDescription(cardList) {
     const card = cardList[0];
     return [
       `帳單類型：${getBillTypeText(card.billType)}`,
-      `應繳金額：${Number(card.amount || 0) === 0 ? "待輸入" : formatMoney(card.amount)}`,
+      ` ${card.trackingOnly ? "僅追蹤（已含卡帳，不另繳）" : "應繳金額"}：${isAmountPending(card) ? "待輸入" : formatMoney(card.amount)}`,
       normalizeBillType(card.billType) === "rent" ? `房租明細：${getRentBreakdownText(card)}` : "",
       `最低應繳：${Number(card.minimumAmount || 0) === 0 ? "未設定" : formatMoney(card.minimumAmount)}`,
       `繳費方式：${getPaymentMethodText(card)}`,
@@ -3593,7 +4094,7 @@ function buildGoogleCalendarDescription(cardList) {
   return cardList.map((card, index) => [
     `${index + 1}. ${getDisplayName(card)}`,
     `   帳單類型：${getBillTypeText(card.billType)}`,
-    `   應繳金額：${Number(card.amount || 0) === 0 ? "待輸入" : formatMoney(card.amount)}`,
+    `   ${card.trackingOnly ? "僅追蹤（已含卡帳，不另繳）" : "應繳金額"}：${isAmountPending(card) ? "待輸入" : formatMoney(card.amount)}`,
     normalizeBillType(card.billType) === "rent" ? `   房租明細：${getRentBreakdownText(card)}` : "",
     `   最低應繳：${Number(card.minimumAmount || 0) === 0 ? "未設定" : formatMoney(card.minimumAmount)}`,
     `   繳費方式：${getPaymentMethodText(card)}`,
@@ -3771,14 +4272,14 @@ async function syncExistingGoogleEventForCard(token, card, oldCard = null) {
     const eventPayload = buildGoogleCalendarEvent(card, mergedCards);
     const result = await saveGoogleCalendarEvent(token, eventPayload, { id: oldEventId });
     applyGoogleSyncFields(mergedCards, result, mergedCards.length > 1 ? "merge" : "single");
-    saveState();
+    await requireSavedState();
     return;
   }
 
   const eventPayload = buildGoogleCalendarEvent(card, [card]);
   const result = await saveGoogleCalendarEvent(token, eventPayload, { id: oldEventId });
   applyGoogleSyncFields([card], result, "single");
-  saveState();
+  await requireSavedState();
 }
 
 async function askRemoveGoogleReminderForPaidCard(cardSnapshot) {
@@ -3792,7 +4293,7 @@ async function askRemoveGoogleReminderForPaidCard(cardSnapshot) {
   if (!confirmed) return false;
   const token = await getGoogleAccessToken();
   await removeGoogleEventForCard(token, cardSnapshot);
-  saveState();
+  await requireSavedState();
   return true;
 }
 
@@ -3816,7 +4317,7 @@ async function handleGoogleSyncAfterDelete(cardSnapshot) {
     // 先從本機移除後，再用剩下的帳單反向更新同日合併事件。
     cards = cards.filter(item => item.id !== cardSnapshot.id);
     await removeGoogleEventForCard(token, cardSnapshot);
-    saveState();
+    await requireSavedState();
     render();
     showAppToast("已刪除帳單並同步更新 Google 日曆。", "success");
     return false;
@@ -3835,7 +4336,7 @@ async function handleGoogleSyncAfterEdit(oldCard, updatedCard) {
   if (!confirmed) return;
   const token = await getGoogleAccessToken();
   await syncExistingGoogleEventForCard(token, updatedCard, oldCard);
-  saveState();
+  await requireSavedState();
   render();
   showAppToast("Google 日曆事件已更新。", "success");
 }
@@ -3884,7 +4385,7 @@ async function uploadToGoogleCalendar(card, options = {}) {
     if (mode === "single") {
       clearGoogleSyncFieldsByEvent(result.id, [card.id]);
     }
-    saveState();
+    await requireSavedState();
     renderCards();
 
     const eventDate = card.dueDate ? formatDate(card.dueDate) : "繳費截止日";
@@ -3916,7 +4417,7 @@ function createCalendarFile(card) {
   const end = new Date(`${card.dueDate}T09:30:00`);
   const remindDays = Number(card.remindDays || 0);
   const title = `繳費提醒：${getDisplayName(card)}`;
-  const description = `應繳金額：${Number(card.amount || 0) === 0 ? "待輸入" : formatMoney(card.amount)}\\n備註：${card.note || "無"}`;
+  const description = ` ${card.trackingOnly ? "僅追蹤（已含卡帳，不另繳）" : "應繳金額"}：${isAmountPending(card) ? "待輸入" : formatMoney(card.amount)}\\n備註：${card.note || "無"}`;
 
   const ics = [
     "BEGIN:VCALENDAR",
@@ -4076,7 +4577,7 @@ async function checkDueNotifications({ force = false } = {}) {
 
     const notificationParts = [
       timing,
-      `金額：${Number(card.amount || 0) === 0 ? "待輸入" : formatMoney(card.amount)}`,
+      `金額：${isAmountPending(card) ? "待輸入" : formatMoney(card.amount)}`,
       `方式：${getPaymentMethodText(card)}`
     ];
     if (card.paymentAccount) notificationParts.push(`帳戶：${card.paymentAccount}`);
@@ -4113,6 +4614,26 @@ async function requestNotificationPermission() {
 }
 
 function setupEventListeners() {
+  document.querySelector("#billReminderStrip")?.addEventListener("click", event => {
+    const button = event.target.closest("[data-reminder-kind]");
+    if (button) showTodoKind(button.dataset.reminderKind);
+  });
+  document.querySelectorAll("[data-todo-kind]").forEach(button => button.addEventListener("click",()=>showTodoKind(button.dataset.todoKind)));
+  document.querySelector("[data-bill-back]")?.addEventListener("click",()=>switchBillView("list"));
+  document.querySelector("#clearBillSelection")?.addEventListener("click",()=>{selectedBillIds.clear();renderCards();});
+  fields.planType?.addEventListener("change", () => updateBillFormMode({preserveAmountMode: true}));
+  updatePlanFields();
+  document.querySelector("#createLocalVersion")?.addEventListener("click", createLocalVersion);
+  document.querySelector("#localVersionList")?.addEventListener("click", async event => {
+    const button = event.target.closest("[data-restore-version]");
+    if (button) await restoreLocalVersion(button.dataset.restoreVersion);
+  });
+  historyList?.addEventListener("click", async event => {
+    const edit = event.target.closest("[data-history-edit]");
+    const undo = event.target.closest("[data-history-undo]");
+    if (edit) await editPaymentHistory(edit.dataset.historyEdit);
+    if (undo) await undoPayment(undo.dataset.historyUndo);
+  });
 accountSubtabButtons.forEach(button => {
   button.addEventListener("click", () => switchAccountView(button.dataset.accountView));
 });
@@ -4270,7 +4791,7 @@ accountList?.addEventListener("click", async event => {
     if (!confirmed) return;
     accounts = accounts.filter(item => item.id !== id);
     selectedAccountIds.delete(id);
-    await saveEncryptedAccounts();
+    if (!await saveEncryptedAccounts()) return;
     renderAccounts();
   }
 });
@@ -4293,16 +4814,38 @@ form?.addEventListener("invalid", openInvalidBillFormSection, true);
 
 form.addEventListener("submit", async event => {
   event.preventDefault();
+  if (form.dataset.saving === "true") return;
 
   const scheduleType = getBillScheduleType(fields.billType.value);
   const monthlyPayment = scheduleType === "monthly";
   const creditCardBill = scheduleType === "credit-card";
-  const recurringDay = monthlyPayment ? Number(fields.monthlyPaymentDay.value || 0) : 0;
-  const dueDateValue = monthlyPayment ? getNextDueDateFromDay(recurringDay) : fields.dueDate.value;
+  const explicitCycleDate = usesExplicitCycleDate();
+  const recurringDay = monthlyPayment ? (explicitCycleDate ? Number(fields.dueDate.value.slice(-2)) : Number(fields.monthlyPaymentDay.value || 0)) : 0;
+  const editingCard = cards.find(item => item.id === fields.cardId.value);
+  const dueDateValue = explicitCycleDate ? fields.dueDate.value : monthlyPayment && editingCard?.billType === fields.billType.value && editingCard?.recurringDay === recurringDay
+    ? editingCard.dueDate : monthlyPayment ? getNextDueDateFromDay(recurringDay) : fields.dueDate.value;
   if (!validateBillFormDates()) return;
+  if (fields.billType.value === "insurance" && fields.coverageStartDate.value && fields.coverageEndDate.value && fields.coverageEndDate.value < fields.coverageStartDate.value) {
+    await showAppAlert("保障迄日不能早於保障起日。", {type:"warning"}); return;
+  }
+  if (fields.planType.value === "installment" && (!Number.isInteger(Number(fields.currentPeriod.value)) || !Number.isInteger(Number(fields.totalPeriods.value)) || Number(fields.currentPeriod.value) < 1 || Number(fields.totalPeriods.value) > 1200 || Number(fields.currentPeriod.value) > Number(fields.totalPeriods.value))) {
+    await showAppAlert("請確認本期介於第 1 期與總期數之間，總期數最多 1200 期。", { type: "warning" }); return;
+  }
+  if (fields.planType.value === "subscription" && (!isValidDateString(fields.subscriptionEndDate.value) || fields.subscriptionEndDate.value < dueDateValue)) {
+    await showAppAlert("請設定訂閱到期日，且不得早於本期付款日。", { type: "warning" }); return;
+  }
   const rentAmounts = normalizeBillType(fields.billType.value) === "rent" ? calculateRentTotalFromForm() : { base: 0, water: 0, electric: 0, total: fields.amount.value === "" ? 0 : normalizeMoneyInput(fields.amount.value) };
 
   const card = normalizeCard({
+    trackingOnly: fields.trackingOnly.checked,
+    coverageStartDate: fields.coverageStartDate.value,
+    coverageEndDate: fields.coverageEndDate.value,
+    leaseEndDate: fields.leaseEndDate.value,
+    planType: fields.planType.value,
+    totalPeriods: Number(fields.totalPeriods.value || 12),
+    currentPeriod: Number(fields.currentPeriod.value || 1),
+    subscriptionEndDate: fields.subscriptionEndDate.value,
+    renewalRemindDays: Number(fields.renewalRemindDays.value || 0),
     id: fields.cardId.value || crypto.randomUUID(),
     billType: fields.billType.value,
     bankName: fields.bankName.value.trim(),
@@ -4310,6 +4853,7 @@ form.addEventListener("submit", async event => {
     statementDate: creditCardBill ? fields.statementDate.value : "",
     dueDate: dueDateValue,
     recurringDay,
+    amountPending: fields.amount.value.trim() === "",
     amount: normalizeBillType(fields.billType.value) === "rent" ? rentAmounts.total : (fields.amount.value === "" ? 0 : normalizeMoneyInput(fields.amount.value)),
     rentBaseAmount: normalizeBillType(fields.billType.value) === "rent" ? rentAmounts.base : 0,
     rentWaterAmount: normalizeBillType(fields.billType.value) === "rent" ? rentAmounts.water : 0,
@@ -4333,6 +4877,15 @@ form.addEventListener("submit", async event => {
 
   const existing = cards.find(item => item.id === card.id);
   if (existing) {
+    if (existing.billType === card.billType) {
+      if ((monthlyPayment && !explicitCycleDate && existing.recurringDay === card.recurringDay) ||
+          ((!monthlyPayment || explicitCycleDate) && fields.dueDate.value === existing.dueDate)) {
+        card.dueDate = existing.dueDate;
+        card.dueCycleDate = existing.dueCycleDate;
+        card.dueDay = existing.dueDay;
+      }
+      if (card.statementDate === existing.statementDate) card.statementDay = existing.statementDay;
+    }
     const changedBillDetails = existing.statementDate !== card.statementDate
       || existing.dueDate !== card.dueDate
       || Number(existing.recurringDay || 0) !== Number(card.recurringDay || 0)
@@ -4344,7 +4897,24 @@ form.addEventListener("submit", async event => {
       || Number(existing.rentElectricAmount || 0) !== Number(card.rentElectricAmount || 0)
       || normalizeAmountMode(existing.amountMode || getDefaultAmountMode(existing.billType)) !== normalizeAmountMode(card.amountMode)
       || Number(existing.minimumAmount || 0) !== Number(card.minimumAmount || 0);
-    card.isPaid = existing.isPaid && !changedBillDetails;
+    const changedPlan = existing.planType !== card.planType || existing.totalPeriods !== card.totalPeriods || existing.currentPeriod !== card.currentPeriod || existing.subscriptionEndDate !== card.subscriptionEndDate;
+    if (existing.cycleCompleted && existing.planType === card.planType &&
+        ((card.planType === "subscription" && card.subscriptionEndDate > existing.subscriptionEndDate) ||
+         (card.planType === "installment" && card.totalPeriods > existing.totalPeriods && card.currentPeriod === existing.currentPeriod))) {
+      const next = nextPlannedDates(existing);
+      if (card.planType === "subscription" && next.due > card.subscriptionEndDate) {
+        await showAppAlert(`下一期付款日為 ${next.due}，超過新的到期日。請確認續約到期日或改填實際付款日。`, { type: "warning" });
+        return;
+      }
+      card.dueCycleDate = next.raw; card.dueDate = next.due;
+      card.dueDay = existing.dueDay;
+      if (isCreditCardBillType(card.billType)) card.statementDate = addMonthsToDate(existing.statementDate, getRecurrenceMonths(existing), existing.statementDay);
+      if (card.planType === "installment") card.currentPeriod = existing.currentPeriod + 1;
+    }
+    const onlyAddedTerms = existing.planType === "none" && card.planType === "installment" && !changedBillDetails;
+    card.isPaid = existing.isPaid && !changedBillDetails && (!changedPlan || onlyAddedTerms);
+    card.cycleCompleted = existing.cycleCompleted && !changedBillDetails && !changedPlan;
+    card.lastPaymentHistoryId = existing.lastPaymentHistoryId;
     card.lastPaidAt = existing.lastPaidAt;
     card.lastPaidSummary = existing.lastPaidSummary;
     card.googleCalendarEventId = existing.googleCalendarEventId || "";
@@ -4358,7 +4928,22 @@ form.addEventListener("submit", async event => {
     cards.push(card);
   }
 
-  saveState();
+  form.dataset.saving = "true";
+  const controls = [...form.elements].map(control => [control, control.disabled]);
+  controls.forEach(([control]) => { control.disabled = true; });
+  let saved;
+  try {
+    saved = await saveState();
+  } finally {
+    controls.forEach(([control, disabled]) => { control.disabled = disabled; });
+    delete form.dataset.saving;
+  }
+  if (!saved) {
+    cards = existing
+      ? cards.map(item => item.id === card.id ? existing : item)
+      : cards.filter(item => item.id !== card.id);
+    return;
+  }
   resetForm();
   render();
   switchBillView("list");
@@ -4388,7 +4973,6 @@ document.querySelector("#tab-bills")?.addEventListener("click", async event => {
     if (!card) return;
     const updated = await confirmAndMarkCardPaid(card);
     if (!updated) return;
-    saveState();
     render();
     return;
   }
@@ -4468,6 +5052,9 @@ cardList.addEventListener("change", event => {
   if (!id) return;
   if (checkbox.checked) selectedBillIds.add(id);
   else selectedBillIds.delete(id);
+  cardList.querySelectorAll("[data-bill-select]").forEach(input => {
+    if (input.dataset.billSelect === id) input.checked = checkbox.checked;
+  });
   updateBillBulkToolbar(getFilteredCards());
 });
 
@@ -4508,6 +5095,8 @@ cardList.addEventListener("click", async event => {
   if (action === "next-cycle") {
     const updated = await confirmAndMarkCardPaid(card);
     if (!updated) return;
+    render();
+    return;
   }
 
   if (action === "google-calendar") {
@@ -4531,44 +5120,16 @@ cardList.addEventListener("click", async event => {
       );
       return;
     }
+    const previousCards = cards;
     cards = cards.filter(item => item.id !== id);
-  }
-
-  if (action === "edit") {
-    fields.cardId.value = card.id;
-    fields.billType.value = card.billType || "credit-card";
-    fields.bankName.value = card.bankName;
-    fields.cardName.value = card.cardName;
-    fields.statementDate.value = card.statementDate || "";
-    fields.dueDate.value = card.dueDate;
-    fields.monthlyPaymentDay.value = isMonthlyPaymentType(card.billType) ? String(getMonthlyPaymentDay(card)) : "";
-    const rentAmounts = getRentExtraAmounts(card);
-    fields.amount.value = normalizeBillType(card.billType) === "rent"
-      ? (Number(rentAmounts.base || 0) === 0 ? "" : rentAmounts.base)
-      : (Number(card.amount || 0) === 0 ? "" : card.amount);
-    if (fields.rentWaterAmount) fields.rentWaterAmount.value = normalizeBillType(card.billType) === "rent" && rentAmounts.water > 0 ? rentAmounts.water : "";
-    if (fields.rentElectricAmount) fields.rentElectricAmount.value = normalizeBillType(card.billType) === "rent" && rentAmounts.electric > 0 ? rentAmounts.electric : "";
-    fields.amountMode.value = normalizeAmountMode(card.amountMode || getDefaultAmountMode(card.billType));
-    fields.minimumAmount.value = isCreditCardBillType(card.billType) ? (card.minimumAmount || "") : "";
-    fields.paymentMethod.value = card.paymentMethod || "manual";
-    fields.billingMode.value = card.billingMode || "recurring";
-    if (fields.recurrenceInterval) fields.recurrenceInterval.value = normalizeRecurrenceInterval(card.recurrenceInterval);
-    if (fields.customCycleMonths) fields.customCycleMonths.value = normalizeRecurrenceInterval(card.recurrenceInterval) === "custom" ? String(normalizeCustomCycleMonths(card.customCycleMonths)) : "";
-    fields.paymentAccount.value = card.paymentAccount || "";
-    fields.remindDays.value = card.remindDays ?? 3;
-    fields.note.value = card.note || "";
-    updateBillFormMode({ preserveAmountMode: true });
-    formTitle.textContent = "編輯帳單";
-    const formTabButton = document.querySelector('[data-bill-view="form"]');
-    if (formTabButton) formTabButton.textContent = "編輯帳單";
-    resetBtn.classList.remove("hidden");
-    setBillFormSectionsOpen("all");
-    switchTab("bills", { scroll: false });
-    switchBillView("form");
+    if (!await saveState()) { cards = previousCards; return false; }
+    render();
     return;
   }
 
-  saveState();
+  if (action === "edit") { editBill(card); return; }
+
+  if (!await saveState()) return false;
   render();
 });
 
@@ -4602,16 +5163,32 @@ tabButtons.forEach(button => {
 });
 
 billSubtabButtons.forEach(button => {
-  button.addEventListener("click", () => switchBillView(button.dataset.billView));
+  button.addEventListener("click", () => {
+    if (button.dataset.billView === "todo") showTodoKind("urgent");
+    else {
+      if (button.dataset.billView === "form" && fields.cardId.value) resetForm();
+      switchBillView(button.dataset.billView);
+    }
+  });
 });
 
 filterSelect.addEventListener("change", () => { activeDashboardFilter = ""; renderCards(); });
 typeFilterSelect?.addEventListener("change", () => { activeDashboardFilter = ""; renderCards(); });
-fields.billType?.addEventListener("change", () => updateBillFormMode());
+fields.billType?.addEventListener("change", () => {
+  const type = fields.billType.value;
+  fields.planType.value = ["loan", "shopping-installment"].includes(type) ? "installment" : "none";
+  fields.currentPeriod.value = "1";
+  fields.totalPeriods.value = "";
+  fields.trackingOnly.checked = false;
+  fields.billingMode.value = ["education", "tax", "other"].includes(type) ? "manual" : "recurring";
+  fields.recurrenceInterval.value = type === "vehicle-fee" ? "yearly" : "monthly";
+  updateBillFormMode();
+});
 fields.statementDate?.addEventListener("change", updateDateInputConstraints);
 fields.dueDate?.addEventListener("change", validateBillFormDates);
 fields.billingMode?.addEventListener("change", () => updateBillFormMode({ preserveAmountMode: true }));
 fields.recurrenceInterval?.addEventListener("change", () => updateBillFormMode({ preserveAmountMode: true }));
+fields.customCycleMonths?.addEventListener("input", () => updateBillFormMode({ preserveAmountMode: true }));
 [fields.amount, fields.rentWaterAmount, fields.rentElectricAmount, fields.minimumAmount].forEach(input => {
   input?.addEventListener("focus", () => unformatMoneyInputElement(input));
   input?.addEventListener("blur", () => {
@@ -4675,7 +5252,7 @@ clearHistoryBtn.addEventListener("click", async () => {
   if (!confirmed) return;
   history = [];
   isHistoryExpanded = false;
-  saveState();
+  if (!await saveState()) return false;
   render();
 });
 
@@ -4728,5 +5305,13 @@ async function initializeApp() {
 
   setupEventListeners();
 }
+
+
+document.querySelector("#installmentProgress")?.addEventListener("click", event => {
+  const button = event.target.closest("[data-plan-edit]");
+  if (!button) return;
+  const card = cards.find(item => item.id === button.dataset.planEdit);
+  if (card) editBill(card);
+});
 
 initializeApp();
