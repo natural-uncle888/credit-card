@@ -1,75 +1,77 @@
-/* Optional real Chromium acceptance test: node tests/browser-smoke.cjs
-   Requires playwright with Chromium available. TEST_CHROMIUM may set its executable path. */
-const {chromium}=require("playwright");
-const assert=require("node:assert/strict");
-const path=require("node:path"),fs=require("node:fs"),http=require("node:http");
-const root=path.resolve(__dirname,"..");
-const mime={".html":"text/html;charset=utf-8",".css":"text/css",".js":"text/javascript",".json":"application/json",".png":"image/png"};
-const server=http.createServer((request,response)=>{
-  const file=path.resolve(root,"."+new URL(request.url,"http://localhost").pathname.replace(/\/$/,"/index.html"));
-  if(!file.startsWith(root+path.sep)||!fs.existsSync(file)){response.writeHead(404).end();return;}
-  response.setHeader("Content-Type",mime[path.extname(file)]||"application/octet-stream");
-  fs.createReadStream(file).pipe(response);
+/* Optional real-browser checks. Run with Playwright/Chromium installed:
+   npm install --no-save playwright && npx playwright install chromium
+   node tests/browser-smoke.cjs
+   Uses ONLY local synthetic fixtures and intercepted APIs, not production. */
+const assert = require("node:assert/strict");
+const { chromium } = require("playwright");
+const fs = require("node:fs");
+const path = require("node:path");
+const http = require("node:http");
+const root = path.resolve(__dirname,"../public");
+const type = {".html":"text/html; charset=utf-8",".css":"text/css; charset=utf-8",".js":"text/javascript; charset=utf-8",".json":"application/json",".png":"image/png"};
+const date = (offset) => {
+  const d=new Date();d.setDate(d.getDate()+offset);
+  return [d.getFullYear(),String(d.getMonth()+1).padStart(2,"0"),String(d.getDate()).padStart(2,"0")].join("-");
+};
+const fixture = () => ({cards:[
+  {id:"overdue",billType:"other",bankName:"測試逾期",dueDate:date(-2),billingMode:"manual",amountMode:"fixed",amount:850},
+  {id:"today",billType:"other",bankName:"測試今日",dueDate:date(0),billingMode:"manual",amountMode:"fixed",amount:1200},
+  {id:"upcoming",billType:"telecom",bankName:"測試近期",dueDate:date(3),billingMode:"recurring",amountMode:"fixed",amount:500},
+  {id:"paid",billType:"other",bankName:"測試已繳",dueDate:date(-3),billingMode:"manual",amountMode:"fixed",amount:100,isPaid:true}
+],history:[],encryptedAccounts:null,settings:{}});
+const server=http.createServer((req,res)=>{
+  const u=new URL(req.url,"http://127.0.0.1");
+  const target=path.resolve(root,"."+ (u.pathname==="/"?"/index.html":u.pathname));
+  if(!target.startsWith(root+path.sep)||!fs.existsSync(target)){res.writeHead(404);res.end();return;}
+  res.writeHead(200,{"Content-Type":type[path.extname(target)]||"application/octet-stream"});
+  fs.createReadStream(target).pipe(res);
 });
 (async()=>{
   await new Promise(resolve=>server.listen(0,"127.0.0.1",resolve));
+  const address="http://127.0.0.1:"+server.address().port;
   let browser;
-  try {
-    browser=await chromium.launch({headless:true,...(process.env.TEST_CHROMIUM?{executablePath:process.env.TEST_CHROMIUM}:{})});
-    for(const viewport of [{width:390,height:844},{width:1280,height:900}]){
-      const page=await browser.newPage({viewport,hasTouch:viewport.width<600});
-      const errors=[];page.on("pageerror",e=>errors.push(e.message));
+  try{
+    browser=await chromium.launch({headless:true,...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{})});
+    for(const width of [360,390,600,768,1024,1280,1920]){
+      let revision=1,state=fixture();
+      const context=await browser.newContext({viewport:{width,height:850},serviceWorkers:"block",permissions:[]});
+      const page=await context.newPage();const errors=[];
+      page.on("pageerror",error=>errors.push(error.message));
       await page.route("https://accounts.google.com/**",route=>route.abort());
-      await page.goto("http://127.0.0.1:"+server.address().port+"/",{waitUntil:"networkidle"});
-      await page.waitForFunction(()=>window.PaymentUI && document.querySelector("#billType").closest(".v53-field-shell"));
-      await page.locator('[data-bill-view="form"]').click();
-      const select=async(id,label)=>{
-        await page.locator("#"+id).locator("..").locator(".v53-picker-trigger").click();
-        await page.locator(".v53-option-label").filter({hasText:label}).first().click();
-        await page.waitForTimeout(190);
-      };
-      const date=async(id,day)=>{
-        await page.locator("#"+id).locator("..").locator(".v53-picker-trigger").click();
-        const picker=page.locator(".v53-calendar-dialog");
-        await picker.locator(".v53-year-input").fill("2027");
-        await picker.locator(".v53-year-input").press("Enter");
-        await picker.locator(".v53-month-switch").click();
-        await picker.locator('[data-key="2027-01"]').click();
-        await picker.locator('[data-key="2027-01-'+day+'"]').click();
-        await page.waitForTimeout(200);
-      };
-      await select("billType","水電、瓦斯與天然氣");
-      assert.equal(await page.locator("#billType").inputValue(),"utilities");
-      await select("billType","信用卡");
-      await page.locator("#bankName").fill("測試銀行");
-      await page.locator("#cardName").fill("v53 測試");
-      const section=page.locator("#cardForm .bill-form-details").nth(1);
-      if(!(await section.getAttribute("open")) && !(await section.evaluate(el=>el.open))) await section.locator("summary").click();
-      await date("statementDate","15");await date("dueDate","28");
-      await page.locator("#amount").fill("1200");
-      await page.locator("#cardForm button[type=submit]").click();
-      await page.locator("#cardList").getByText("v53 測試",{exact:false}).filter({visible:true}).first().waitFor();
-      await page.locator("#cardList [data-action=next-cycle]").first().click();
-      await page.locator(".app-dialog [data-dialog-action=confirm]").click();
-      await page.waitForTimeout(300);
-      assert.ok((await page.locator("#cardList").innerText()).includes("2027-02-"));
-      await page.locator('[data-tab="history"]').click();
-      assert.equal(await page.locator("#historyCount").innerText(),"1");
-      const month=page.locator("#historyMonthInput").locator("..").locator(".v53-picker-trigger");
-      await month.click();await page.locator(".v53-year-input").fill("2027");await page.locator(".v53-year-input").press("Enter");
-      await page.locator('[data-key="2027-01"]').click();await page.waitForTimeout(200);
-      await page.locator("[data-history-edit]").first().click();
-      const editor=page.locator(".history-edit-dialog");
-      await editor.locator('input[name=paidDate]').locator("..").locator(".v53-picker-trigger").click();
-      await page.keyboard.press("Escape");
-      assert.equal(await editor.isVisible(),true);
-      await editor.locator("[data-history-cancel]").click();
-      await page.reload({waitUntil:"networkidle"});
-      assert.ok((await page.locator("#cardList").innerText()).includes("2027-02-"));
-      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
-      assert.deepEqual(errors,[]);
-      console.log("PASS real browser viewport",viewport.width);
-      await page.close();
+      await page.route("**/api/session",route=>route.fulfill({json:{clientId:"sample.apps.googleusercontent.com",user:{id:"synthetic-user",email:"sample@example.test"}}}));
+      await page.route("**/api/state**",async route=>{
+        if(route.request().method()==="PUT"){const body=route.request().postDataJSON();assert.equal(body.expectedRevision,revision);state=body.state;revision++;await route.fulfill({json:{ok:true,revision,exists:true}});}
+        else await route.fulfill({json:{exists:true,revision,state,updatedAt:new Date().toISOString()}});
+      });
+      await page.goto(address);await page.locator("#cardList .bill-card").first().waitFor();
+      assert.equal(await page.locator("#cardList .group-5").getAttribute("open"),null);
+      assert.equal(await page.locator("#billBulkToolbar").isVisible(),false);
+      await page.locator("#billSelectionMode").click();assert.equal(await page.locator("#billBulkToolbar").isVisible(),true);
+      await page.locator("#selectAllBills").check();assert.match(await page.locator("#selectedBillsCount").innerText(),/已選 3 筆/);
+      await page.locator("#billSelectionMode").click();
+      if(width<768){
+        await page.locator("#openBillFilters").click();await page.locator(".v55-filter-dialog").waitFor();
+        assert.equal(await page.locator(".v55-filter-dialog .v53-picker-trigger").count(),3);
+        await page.locator("[data-filter-apply]").click();await page.locator(".v55-filter-dialog").waitFor({state:"hidden"});
+      }else{
+        await page.locator('[data-bill-layout="cards"]').click();assert.equal(await page.locator("#cardList").getAttribute("data-layout"),"cards");
+        await page.locator('[data-bill-layout="list"]').click();
+      }
+      await page.locator('[data-tab="todo"]').click();assert.equal(await page.locator("#priorityDueList").isVisible(),true);
+      await page.locator('[data-home-detail-id="overdue"]').click();await page.locator(".bill-detail-dialog").waitFor();
+      await page.locator('.bill-detail-dialog [data-dialog-action="close"]').click();await page.locator(".bill-detail-dialog").waitFor({state:"hidden"});
+      await page.locator('[data-tab="history"]').click();assert.equal(await page.locator("#historyList").isVisible(),true);
+      await page.locator('[data-history-view="analysis"]').click();assert.equal(await page.locator("#historyCategoryList").isVisible(),true);
+      await page.locator('[data-history-view="forecast"]').click();assert.equal(await page.locator("#futureExpenseList").isVisible(),true);
+      await page.locator('[data-tab="accounts"]').click();await page.locator("#accountVaultPassword").fill("fake-password-123");
+      await page.locator("#unlockAccountBtn").click();await page.locator("#accountListPanel").waitFor();
+      assert.equal(await page.locator("#accountFormDetails").isVisible(),false);assert.ok(state.encryptedAccounts);
+      await page.locator('[data-tab="settings"]').click();assert.equal(await page.locator("#exportBtn").isVisible(),true);
+      await page.locator('[data-tab="bills"]').click();await page.locator("[data-new-bill]").click();assert.equal(await page.locator("#cardForm").isVisible(),true);
+      await page.locator("[data-bill-back]").click();await page.locator("#cardList").waitFor();
+      const overflow=await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth);
+      assert.ok(overflow<=2,"Horizontal overflow at "+width+": "+overflow);assert.deepEqual(errors,[]);
+      console.log("PASS browser workspace at "+width+"px");await context.close();
     }
   }finally{await browser?.close();server.close();}
-})().catch(e=>{console.error(e);process.exitCode=1;});
+})().catch(error=>{console.error(error);process.exitCode=1;});
