@@ -1,3 +1,96 @@
+# v54｜Neon 雲端資料同步（2026-12-27）
+
+本次從 v53 UI 版升級：**Netlify Functions + Google 登入 + Neon PostgreSQL**。Neon 為權威主資料庫，IndexedDB 保留為各登入帳號的本機快照、尚未確認的寫入備援及舊資料移轉來源。v53 的介面、帳單、分期、紀錄分析、Google Calendar/Drive、帳號庫保留。
+
+## 部署前注意事項
+
+- 這次不再是純靜態網站。必須透過 GitHub 連接 Netlify 並觸發建置，或以支援 Functions 的 Netlify CLI 部署。僅用靜態拖曳上傳不能執行後端。
+- 先用原 v53 在每個有舊版資料的裝置匯出 JSON 備份。若有舊版未加密帳號，建議先建立主密碼加密再匯出。
+- 保留原網站網址（同一 origin）才能直接讀到該裝置舊 IndexedDB；若更換網址，請用原 v53 匯出的 JSON 在新網站匯入。
+- 不要把 Neon 連線字串、SESSION_SECRET、真實帳號或密碼提交到 GitHub。.env.example 只有示範值。
+
+## 第一步：Neon 建立資料表
+
+1. 登入 Neon，選擇要使用的 Project、Branch 及 Database。
+2. 開啟該資料庫的 SQL Editor，將 sql/001-neon-schema.sql 的完整內容貼上執行。
+3. 此 SQL 使用 CREATE TABLE IF NOT EXISTS，不會清除既有資料。成功後應看到 public.payment_manager_state。
+4. 從 Neon Connect 取得同一個資料庫、同一 branch 的 PostgreSQL connection string，保留 sslmode=require 等連線參數；應使用有表格讀寫權限的應用程式角色。不要貼到前端網頁。
+
+## 第二步：Google Cloud 登入設定
+
+在 Google Cloud Console 的 OAuth 用戶端使用 Web application Client ID。
+
+- Authorized JavaScript origins 加入正式網站網址，例如 https://YOUR-SITE.netlify.app；如果有自訂網域，也加入實際使用的 origin。不含尾端路徑。
+- 登入透過 Google Identity Services 的 popup ID token；可沿用原本 v53 Google 服務使用的 Web Client ID，只要允許同一網站的 origin。若 OAuth 應用程式仍處於 Testing，將允許的 Google 帳號列入 test users。
+- 沿用 Google Calendar / Drive 功能時，仍須啟用相應 Google API，並在使用日曆或備份時另外授權。Google 登入不等於授予日曆或雲端硬碟權限。
+- 不需 Google Client Secret；前端只使用公開的 Client ID。
+
+## 第三步：Netlify 設定環境變數
+
+在專案環境變數頁面設定（正式部署；如有 scope，至少涵蓋 Functions）：
+
+| 名稱 | 值 | 必要性 |
+| --- | --- | --- |
+| DATABASE_URL | Neon Connect 返回的完整 PostgreSQL 連線字串 | 必填，機密 |
+| GOOGLE_CLIENT_ID | Google Web OAuth Client ID（結尾 apps.googleusercontent.com） | 必填 |
+| SESSION_SECRET | 至少 32 字元的長隨機秘密，最好 48 bytes 隨機值 | 必填，機密 |
+| PAYMENT_ALLOWED_EMAILS | 允許登入的 Google email，逗號分隔；留空表示所有已驗證 Google 帳號可各自使用 | 選填，私人網站建議設定 |
+
+SESSION_SECRET 可在裝有 Node.js 的電腦執行：
+
+    node -e "console.log(require('node:crypto').randomBytes(48).toString('base64url'))"
+
+將輸出直接填入 Netlify，不要分享。更改 secret 會使既有登入工作階段失效。
+
+## 第四步：GitHub / Netlify 部署
+
+1. 解壓縮部署 ZIP；將內部 credit-card-main/ 的內容提交至現有 GitHub 專案根目錄（含 .gitignore、netlify.toml、package.json、public/、server/、netlify/functions/、sql/、scripts/、tests/）。
+2. netlify.toml 已設定 publish 目錄為 public、建置 npm run build、Functions 目錄及 Node 22。不要將 server 或 SQL 移到 public。
+3. Netlify 建置時會依 package.json 安裝依賴並打包 Functions。設定環境變數後觸發重新部署。若 GitHub 專案原本有不同的 Base directory 或 Build/Publish 設定，確認以這個新結構為準。
+4. 開啟正式網站，應出現 Google 登入畫面。若顯示 v53，待新版 Service Worker 更新後重新開啟或重新整理；不要清除網站儲存資料。
+5. 如提示「無法連線雲端服務」，確認 Functions 有部署、環境變數齊全、已執行 SQL，而且網站 Google origin 已授權。
+
+## 第五步：首次移轉與跨裝置
+
+在原本有帳單的裝置上，登入希望保存資料的 Google 帳號。雲端尚無資料時，系統顯示舊版帳單/歷史筆數；選擇「移轉此裝置的舊版資料」。如舊版帳號尚未加密，必須輸入並確認主密碼，先於瀏覽器 AES-GCM 加密後才會提交 Neon。若同時有加密與未加密的混合帳號資料，請先在 v53 整理，避免資料遺失。
+
+舊版資料不會被刪除。首次明確移轉或匯出舊版後，會在本機標記其 Google 帳號歸屬；不同 Google 帳號不會在 v54 介面取得已標記給另一個帳號的舊版資料（仍建議勿共用裝置瀏覽器設定檔）。
+
+若 Neon 已有資料，登入直接讀取 Neon，不會自動用此裝置舊資料覆蓋。有其他裝置舊資料需要合併，可從設定「匯出此裝置 v53 舊資料」再使用 JSON 匯入預覽，明確選擇合併或覆蓋。既有加密帳號庫不能在不解鎖的情況下自動合併；原有合併行為以現有加密帳號庫優先，若要保留另一份帳號庫，請先另行備份。
+
+同一 Google 帳號用手機及電腦登入即共用 Neon 資料；每次成功儲存後寫入 Neon。頁面開啟且可見時約每 90 秒檢查雲端版本（只讀版本號，不下載整份帳單）；其他裝置更新後提示重新載入，不直接覆蓋正在填寫的表單。網頁關閉或背景時不進行輪詢。若發生版本衝突或連線結果不確定，暫停編輯、提供匯出待確認資料，並要求重新載入。
+
+## 資料表與安全設計
+
+public.payment_manager_state 每個已驗證 Google sub（穩定使用者識別碼）一列：
+
+| 欄位 | 用途 |
+| --- | --- |
+| owner_id | Google 使用者唯一識別碼，主鍵 |
+| revision | 每次成功寫入遞增的資料版本 |
+| cards | 帳單及分期資料 JSONB |
+| history | 繳費歷史紀錄 JSONB |
+| encrypted_accounts | AES-GCM 帳號庫加密封包；不儲存明文密碼或主密碼 |
+| settings | 已知應用程式設定 JSONB |
+| last_mutation / last_mutation_hash | 防止重試同一寫入時重複更新 |
+| created_at / updated_at | 建立與更新時間 |
+
+採用 JSONB 分欄、整份狀態原子更新，以相容 v53 的批次、分期推進、撤銷、還原等交易邏輯；非逐筆關聯式分析架構。目前單次 API 寫入上限 4 MiB。若資料成長到大量紀錄，下一版本可依需求拆表及增量同步。
+
+後端驗證 Google ID token、簽署 24 小時 HttpOnly Secure SameSite session cookie。所有 API 查詢以伺服器驗證身份作 owner_id 並檢查目前分頁預期帳號；版本不符或跨帳號切換時拒絕寫入。Neon 連線字串與 session secret 僅存在後端環境變數，API 禁止快取；SQL 使用參數化查詢。帳號明文不被 Neon 接受，帳單金額與一般備註仍以正常 JSONB 儲存（非端對端加密）。使用者仍應採用強主密碼，妥善保管本機快照、JSON 及 Google Drive 備份。既有 v53 的 IndexedDB 資料仍保留在原瀏覽器，雲端登入不是作業系統磁碟加密。
+
+本機最近 30 份快照按 Google 帳號分開保存；Neon 先成功提交，再嘗試本機快照。瀏覽器儲存空間不足不會把已提交的 Neon 資料誤判為失敗。離線時不允許無法確認身份的雲端編輯；原本 JSON/Drive 備份仍可於連線登入後使用。本機快照不會在不同裝置同步，若清除瀏覽器資料會清除本機快照。Google 日曆外部事件操作與 Neon 不構成同一資料庫交易，發生外部同步錯誤仍需要核對日曆。
+
+## 驗收與限制
+
+- 已通過 10 項雲端 API/同步/移轉測試及 11 組核心 UI、計算與資料邏輯回歸測試；模擬 Google 驗證與 Neon repository，實際執行 JS 驗證、測試與建置檔案檢查。
+- 尚未取得你的 Neon 與 Google 登入正式環境配置，未執行真實 Neon SQL、Netlify 遠端建置依賴安裝、Google OAuth、手機實機或雙裝置連線驗收。本次未直接建立或修改你的雲端資料庫。
+- 建議驗收：原裝置確認移轉筆數及帳號庫解鎖；第二裝置以同帳號查看資料、修改一筆再讓原裝置重新載入；用不同 Google 帳號驗證只看到獨立資料；兩裝置同時修改時確認過期寫入被拒絕；測試備份、還原、Google 日曆及登出。
+
+## 舊版本歷史說明（下方僅供歷史參考，v54 部署以以上步驟為準）
+
+---
+
 # v53 全站 UI 優化（2026-12-27）
 
 以 v52 為基礎升級，保留帳單、歷史紀錄、分期、加密帳號、備份及 Google 服務原有資料格式與計算方法。

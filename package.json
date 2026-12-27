@@ -1,0 +1,15 @@
+{
+  "name": "payment-manager-neon",
+  "version": "54.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {"node": ">=22"},
+  "scripts": {
+    "build": "node scripts/check-build.mjs",
+    "test": "node --test tests/cloud.test.mjs && node tests/test-regressions.cjs"
+  },
+  "dependencies": {
+    "@neondatabase/serverless": "^1.0.0",
+    "google-auth-library": "^10.0.0"
+  }
+}

@@ -5,7 +5,7 @@ const fs = require("node:fs");
 const vm = require("node:vm");
 const path = require("node:path");
 const {webcrypto} = require("node:crypto");
-const root = path.resolve(__dirname,"..");
+const root = path.resolve(__dirname,"../public");
 const app = fs.readFileSync(path.join(root,"app.js"),"utf8");
 const html = fs.readFileSync(path.join(root,"index.html"),"utf8");
 const ui = fs.readFileSync(path.join(root,"ui-v53.js"),"utf8");
@@ -15,13 +15,13 @@ const manifest = JSON.parse(fs.readFileSync(path.join(root,"manifest.json"),"utf
 const tests = [];
 function test(name,fn) {tests.push([name,fn]);}
 
-test("v53 HTML asset order, cache entries, and unique static IDs",()=>{
-  assert.match(html,/ui-v53\.css\?v=53/);
-  assert.ok(html.indexOf("ui-v53.js?v=53") < html.indexOf("app.js?v=53"));
-  assert.match(html,/目前版本 v53/);
-  assert.match(manifest.description,/v53/);
-  assert.match(sw,/payment-manager-v53-ui/);
-  for (const file of ["app.js","style.css","ui-v53.js","ui-v53.css","manifest.json","index.html"]) {
+test("v54 HTML asset order, cache entries, and unique static IDs",()=>{
+  assert.match(html,/ui-v53\.css\?v=54/);
+  assert.ok(html.indexOf("ui-v53.js?v=54") < html.indexOf("app.js?v=54"));
+  assert.match(html,/目前版本 v54/);
+  assert.match(manifest.description,/v54/);
+  assert.match(sw,/payment-manager-v54-neon/);
+  for (const file of ["app.js","style.css","ui-v53.js","ui-v53.css","cloud.js","cloud.css","manifest.json","index.html"]) {
     assert.ok(fs.existsSync(path.join(root,file)),file);
     assert.ok(sw.includes(`"./${file}"`),file);
   }
@@ -63,6 +63,25 @@ test("conditional invisible fields are excluded from validation without losing v
   updatePlanFields();assert.equal(plan.hidden,true);assert.equal(fields.totalPeriods.disabled,true);assert.equal(fields.totalPeriods.value,"24");
   fields.planType.value="installment";updatePlanFields();assert.equal(plan.hidden,false);assert.equal(fields.totalPeriods.disabled,false);assert.equal(fields.totalPeriods.required,true);
 `,appCtx));
+test("Neon writes precede cache; failed cloud writes never update local state",()=>vm.runInContext(`(async()=>{
+  const order=[];
+  showAppToast=()=>{};
+  window.PaymentCloud={save:async()=>{order.push("cloud");},notifyCacheError:()=>order.push("cache-warning"),scopeId:id=>"user:"+id};
+  idbSet=async()=>{order.push("cache");};
+  assert.equal(await persistPayload({cards:[],history:[],settings:{}}),true);
+  assert.equal(order.join(","),"cloud,cache");
+  assert.equal(storageId("main"),"user:main");
+  assert.equal(storageId("main",true),"main");
+  order.length=0;
+  window.PaymentCloud.save=async()=>{order.push("cloud-failed");throw new Error("conflict");};
+  assert.equal(await persistPayload({cards:[],history:[],settings:{}}),false);
+  assert.equal(order.join(","),"cloud-failed");
+  order.length=0;
+  window.PaymentCloud.save=async()=>order.push("cloud");
+  idbSet=async()=>{throw new Error("quota");};
+  assert.equal(await persistPayload({cards:[],history:[],settings:{}}),true);
+  assert.equal(order.join(","),"cloud,cache-warning");
+})()`,appCtx));
 test("original encrypted account data round trip",()=>vm.runInContext(`(async()=>{
   const encrypted=await encryptAccountsData([{id:'1',service:'測試',username:'user',password:'sample'}],'sample-master');
   const decoded=await decryptAccountsData(encrypted,'sample-master');
