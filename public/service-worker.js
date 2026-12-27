@@ -1,14 +1,16 @@
-const CACHE_NAME = 'payment-manager-v55-workspace';
+const CACHE_NAME = 'payment-manager-v56-bill-workspace';
 const ASSETS = [
   "./",
   "./index.html",
   "./style.css",
-  "./app-v55.js",
+  "./app-v56.js",
   "./ui-v53.css",
   "./ui-v53.js",
   "./cloud.js",
   "./cloud.css",
   "./workspace-v55.css",
+  "./bill-workspace-v56.css",
+  "./bill-views-v56.js",
   "./manifest.json",
   "./icon-192.png",
   "./icon-512.png"

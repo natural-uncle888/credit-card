@@ -166,3 +166,19 @@ test("first-device migration encrypts legacy accounts before sending data",async
   assert.doesNotMatch(writes[0][1].body,/plaintext|password123|legacyAccounts/);
   assert.ok(f.calls.some(c=>c[0]==="claim"&&c[1]===A.sub));
 });
+test("v56 saved views are persisted in existing settings JSONB and isolated by Google subject",async()=>{
+  const {handler}=mockRepo(), state=baseState(), id=randomUUID();
+  state.settings.billViews={version:1,presets:[{id,name:"本月管理",config:{quick:"unpaid-month",group:"month",sort:"due",minAmount:0,payment:"auto",unexpected:"discard"}}],defaultId:id};
+  assert.equal((await handler(req("/api/state",{user:A,method:"PUT",body:write(0,state)}))).status,200);
+  const result=(await(await handler(req("/api/state",{user:A}))).json()).state;
+  assert.equal(result.settings.billViews.defaultId,id);
+  assert.equal(result.settings.billViews.presets[0].config.quick,"unpaid-month");
+  assert.equal(result.settings.billViews.presets[0].config.unexpected,undefined);
+  assert.equal(result.cards[0].amount,123);
+  assert.deepEqual(await(await handler(req("/api/state",{user:B}))).json(),{exists:false,revision:0});
+  state.settings.billViews.presets[0].config.minAmount=200;
+  state.settings.billViews.presets[0].config.maxAmount=100;
+  assert.equal((await handler(req("/api/state",{user:A,method:"PUT",body:write(1,state)}))).status,400);
+  const unchanged=(await(await handler(req("/api/state",{user:A}))).json());
+  assert.equal(unchanged.revision,1);assert.equal(unchanged.state.settings.billViews.presets[0].config.minAmount,0);
+});

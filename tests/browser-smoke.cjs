@@ -49,11 +49,25 @@ const server=http.createServer((req,res)=>{
       await page.locator("#billSelectionMode").click();assert.equal(await page.locator("#billBulkToolbar").isVisible(),true);
       await page.locator("#selectAllBills").check();assert.match(await page.locator("#selectedBillsCount").innerText(),/已選 3 筆/);
       await page.locator("#billSelectionMode").click();
-      if(width<768){
-        await page.locator("#openBillFilters").click();await page.locator(".v55-filter-dialog").waitFor();
-        assert.equal(await page.locator(".v55-filter-dialog .v53-picker-trigger").count(),3);
-        await page.locator("[data-filter-apply]").click();await page.locator(".v55-filter-dialog").waitFor({state:"hidden"});
-      }else{
+      await page.locator("#openBillFilters").click();await page.locator(".v56-filter-dialog").waitFor();
+      assert.ok(await page.locator(".v56-filter-dialog .v53-picker-trigger").count()>=9);
+      await page.locator(".v56-filter-dialog summary").click();
+      await page.locator(".v56-filter-dialog input[name=minAmount]").fill("900");
+      await page.locator(".v56-filter-dialog input[name=maxAmount]").fill("100");
+      await page.locator(".v56-filter-dialog").getByRole("button",{name:"套用",exact:true}).click();
+      assert.match(await page.locator(".v56-dialog-error").innerText(),/最低金額/);
+      await page.locator(".v56-filter-dialog input[name=maxAmount]").fill("1300");
+      await page.locator(".v56-filter-dialog").getByRole("button",{name:"套用",exact:true}).click();
+      await page.locator(".v56-filter-dialog").waitFor({state:"hidden"});assert.equal(await page.locator("#cardList .bill-card").count(),1);
+      await page.locator("#saveBillView").click();await page.locator(".v56-name-dialog input").fill("測試清單");
+      await page.locator(".v56-name-dialog").getByRole("button",{name:"儲存檢視",exact:true}).click();
+      await page.locator("#savedBillViews [data-view-id]").waitFor();assert.equal(state.settings.billViews.presets[0].name,"測試清單");
+      await page.locator("#resetBillFilters").click();assert.equal(await page.locator("#cardList .bill-card").count(),4);
+      await page.locator("#savedBillViews [data-view-id]").click();assert.equal(await page.locator("#cardList .bill-card").count(),1);
+      await page.locator("#resetBillFilters").click();
+      await page.locator("#displayBillPrefs").click();await page.locator(".v56-workspace-dialog").getByRole("button",{name:"套用",exact:true}).click();
+      await page.locator(".v56-workspace-dialog").waitFor({state:"hidden"});
+      if(width>=768){
         await page.locator('[data-bill-layout="cards"]').click();assert.equal(await page.locator("#cardList").getAttribute("data-layout"),"cards");
         await page.locator('[data-bill-layout="list"]').click();
       }

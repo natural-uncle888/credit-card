@@ -1,3 +1,4 @@
+import "../public/bill-views-v56.js";
 import {createHash} from "node:crypto";
 import {HttpError} from "./security.mjs";
 const record=value=>value&&typeof value==="object"&&!Array.isArray(value);
@@ -38,6 +39,10 @@ function validateSettings(settings){
       if(typeof settings[key]!=="string"||settings[key].length>1024)fail("設定欄位格式不正確。");
       out[key]=settings[key];
     }
+  }
+  if(settings.billViews!==undefined){
+    try { out.billViews=globalThis.PaymentViewModel.store(settings.billViews,true); }
+    catch(error){ fail(error.message); }
   }
   const security=settings.accountVaultSecurity;
   if(security!==undefined&&security!==null){

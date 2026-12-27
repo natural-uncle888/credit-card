@@ -6,7 +6,7 @@ const vm = require("node:vm");
 const path = require("node:path");
 const {webcrypto} = require("node:crypto");
 const root = path.resolve(__dirname,"../public");
-const app = fs.readFileSync(path.join(root,"app-v55.js"),"utf8");
+const app = fs.readFileSync(path.join(root,"app-v56.js"),"utf8");
 const html = fs.readFileSync(path.join(root,"index.html"),"utf8");
 const ui = fs.readFileSync(path.join(root,"ui-v53.js"),"utf8");
 const css = fs.readFileSync(path.join(root,"ui-v53.css"),"utf8");
@@ -16,12 +16,12 @@ const tests = [];
 function test(name,fn) {tests.push([name,fn]);}
 
 test("v55 HTML asset order, cache entries, and unique static IDs",()=>{
-  assert.match(html,/ui-v53\.css\?v=55/);
-  assert.ok(html.indexOf("ui-v53.js?v=55") < html.indexOf("app-v55.js?v=55"));
-  assert.match(html,/目前版本 v55/);
-  assert.match(manifest.description,/v55/);
-  assert.match(sw,/payment-manager-v55-workspace/);
-  for (const file of ["app-v55.js","style.css","ui-v53.js","ui-v53.css","cloud.js","cloud.css","workspace-v55.css","manifest.json","index.html"]) {
+  assert.match(html,/ui-v53\.css\?v=56/);
+  assert.ok(html.indexOf("ui-v53.js?v=56") < html.indexOf("app-v56.js?v=56"));
+  assert.match(html,/目前版本 v56/);
+  assert.match(manifest.description,/v56/);
+  assert.match(sw,/payment-manager-v56-bill-workspace/);
+  for (const file of ["app-v56.js","style.css","ui-v53.js","ui-v53.css","cloud.js","cloud.css","workspace-v55.css","bill-workspace-v56.css","bill-views-v56.js","manifest.json","index.html"]) {
     assert.ok(fs.existsSync(path.join(root,file)),file);
     assert.ok(sw.includes(`"./${file}"`),file);
   }
@@ -36,6 +36,7 @@ test("v55 HTML asset order, cache entries, and unique static IDs",()=>{
   assert.match(css,/input\[type="checkbox"\]:checked::after/);
 });
 const appCtx = vm.createContext({document:{querySelector:()=>null,querySelectorAll:()=>[]},window:{},console,crypto:webcrypto,TextEncoder,TextDecoder,btoa,atob,assert});
+vm.runInContext(fs.readFileSync(path.join(root,"bill-views-v56.js"),"utf8"),appCtx);
 vm.runInContext(app.replace(/\binitializeApp\(\);\s*$/,""),appCtx);
 test("original month-end, leap-year and credit-card weekend calculations",()=>vm.runInContext(`
   assert.equal(addMonthsToDate('2027-01-31',1,31),'2027-02-28');
@@ -255,4 +256,83 @@ test("v55 independent navigation and preserved bill editor destination",()=>vm.r
   switchTab("todo",{scroll:false});switchTab("bills",{scroll:false});assert.equal(activeBillView,"form");
   billReturn={tab:"todo",scroll:250};returnFromBillForm();assert.equal(activeMainTab,"todo");assert.equal(activeBillView,"list");assert.equal(billReturn,null);assert.equal(scrolls.at(-1),250);
 `,Object.assign(appCtx,{requestAnimationFrame:fn=>fn()})));
+test("v56 advanced filters combine amount, due-date, payment, plan and tracking boundaries",()=>vm.runInContext(`{
+  const candidate={billType:"loan",paymentMethod:"auto",billingMode:"recurring",amount:1200,dueDate:"2027-01-31",planType:"installment",trackingOnly:false};
+  const range=V56.config({payment:"auto",billing:"recurring",amountState:"known",plan:"installment",tracking:"expense",dateFrom:"2027-01-01",dateTo:"2027-01-31",minAmount:1200,maxAmount:1200},true);
+  assert.equal(V56.advancedCount(range),7);
+  assert.equal(V56.matchesAdvanced(candidate,range,false),true);
+  assert.equal(V56.matchesAdvanced(candidate,range,true),false);
+  for(const changed of [{paymentMethod:"manual"},{billingMode:"manual"},{amount:1199},{amount:1201},{dueDate:"2027-02-01"},{dueDate:""},{planType:"none"},{trackingOnly:true}])assert.equal(V56.matchesAdvanced({...candidate,...changed},range,false),false);
+  assert.equal(V56.matchesAdvanced({...candidate,amount:0},V56.config({amountState:"known",minAmount:0,maxAmount:0}),false),true);
+  assert.throws(()=>V56.config({dateFrom:"2027-02-30"},true),/截止日/);
+  assert.throws(()=>V56.config({dateFrom:"2027-03-01",dateTo:"2027-02-01"},true),/開始/);
+  assert.throws(()=>V56.config({minAmount:2,maxAmount:1},true),/最低/);
+  assert.throws(()=>V56.config({maxAmount:Infinity},true),/有效數字/);
+  assert.throws(()=>V56.config({group:"random"},true),/選項/);
+}`,appCtx));
+test("v56 named views are canonical, validated, merged without overwriting current views",()=>vm.runInContext(`{
+  const id1="aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",id2="bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb",id3="cccccccc-cccc-cccc-cccc-cccccccccccc";
+  const saved=V56.store({version:1,presets:[{id:id1,name:"  每月待繳  ",config:{quick:"unpaid-month",group:"month",sort:"due"}}],defaultId:id1},true);
+  assert.equal(saved.presets[0].name,"每月待繳");assert.equal(saved.presets[0].config.maxAmount,null);
+  const imported={version:1,presets:[{id:id2,name:"每月待繳",config:{}},{id:id3,name:"自動繳費",config:{payment:"auto"}}],defaultId:id3};
+  const merged=V56.mergeStores(saved,imported);
+  assert.equal(merged.presets.length,2);assert.equal(merged.defaultId,id1);assert.equal(merged.presets[0].config.quick,"unpaid-month");
+  assert.throws(()=>V56.store({...saved,defaultId:id2},true),/預設/);
+  assert.throws(()=>V56.store({...saved,presets:[...saved.presets,{id:id2,name:"每月待繳",config:{}}]},true),/重複/);
+  assert.throws(()=>V56.store({...saved,presets:Array.from({length:13},()=>saved.presets[0])},true),/12/);
+  assert.equal(V56.store(undefined).presets.length,0);
+}`,appCtx));
+test("v56 primary and secondary sorting, independent grouping, and deterministic amount pending placement",()=>vm.runInContext(`{
+  const a={id:"a",bankName:"A",amount:500,dueDate:"2027-02-01",billType:"other",paymentMethod:"manual"};
+  const b={id:"b",bankName:"B",amount:500,dueDate:"2027-01-10",billType:"other",paymentMethod:"auto"};
+  const c={id:"c",bankName:"C",amount:100,dueDate:"2027-01-20",billType:"rent",paymentMethod:"auto",isPaid:true};
+  const d={id:"d",bankName:"D",amount:0,amountPending:true,dueDate:"2027-01-01"};
+  assert.equal(sortBillsForWorkspace([a,b,c,d],"amount-desc",new Date(),"name-desc").map(x=>x.id).join(","),"b,a,c,d");
+  assert.equal(sortBillsForWorkspace([a,b,c,d],"amount-asc").map(x=>x.id).join(","),"c,b,a,d");
+  assert.equal(sortBillsForWorkspace([a,b,c],"due-desc").map(x=>x.id).join(","),"a,c,b");
+  assert.equal(groupSortedBills([a,c,b],V56.config({group:"month"})).map(x=>x.id).join(","),"c,b,a");
+  assert.equal(groupSortedBills([b,c,a],V56.config({group:"status"})).map(x=>x.id).join(","),"b,a,c");
+  assert.equal(effectiveGroup(V56.config({sort:"amount-desc"})),"none");
+  assert.equal(effectiveGroup(V56.config({sort:"amount-desc",group:"priority"})),"priority");
+  assert.equal(isPaidCollapsibleGroup(c,V56.config({group:"month"})),false);
+  assert.equal(isPaidCollapsibleGroup(c,V56.config({group:"status"})),true);
+}`,appCtx));
+test("v56 CSV quotes and guards spreadsheet formulas, no vault fields in exported row schema",()=>{
+  assert.equal(vm.runInContext('V56.csvCell("a,b")',appCtx),'"a,b"');
+  assert.equal(vm.runInContext('V56.csvCell("a\\\"b")',appCtx),'"a""b"');
+  for(const dangerous of ["=1+1"," +1","-2","@SUM(1)","\tA"])assert.equal(vm.runInContext("V56.csvCell("+JSON.stringify(dangerous)+")",appCtx),'"\''+dangerous+'"');
+  const exportBody=app.slice(app.indexOf("async function exportFilteredBillCSV"),app.indexOf("function getDisplayName(card)"));
+  assert.doesNotMatch(exportBody,/card\.(note|paymentAccount)|encryptedAccounts|legacyAccounts/);
+});
+test("v56 view edits use cloud write; canceled or unsuccessful edits cannot create phantom views",()=>vm.runInContext(`(async()=>{
+  const before=settings,save=saveState,renderViews=renderSavedBillViews;
+  try{
+    settings={};let writes=0;
+    saveState=async()=>{writes++;return false;};renderSavedBillViews=()=>{};
+    const id="dddddddd-dddd-dddd-dddd-dddddddddddd",payload={version:1,presets:[{id,name:"測試",config:V56.defaults}],defaultId:id};
+    assert.equal(await saveBillViews(payload),false);assert.equal(settings.billViews,undefined);
+    saveState=async()=>{writes++;return true;};assert.equal(await saveBillViews(payload),true);assert.equal(settings.billViews.defaultId,id);assert.equal(writes,2);
+    const previous=JSON.stringify(settings);
+    applyBillConfig({group:"month",sort:"due-desc",payment:"auto"},{render:false,persist:false});
+    assert.equal(workspaceFilters.payment,"auto");assert.equal(billGroupMode,"month");assert.equal(JSON.stringify(settings),previous);assert.equal(writes,2);
+  }finally{settings=before;saveState=save;renderSavedBillViews=renderViews;workspaceFilters={...V56.defaults};billGroupMode="auto";billSecondarySort="default";}
+})()`,appCtx));
+test("v56 integrated list filtering, view application and device preference scope",()=>{
+  const fields={"#filterSelect":{value:"all"},"#typeFilterSelect":{value:"all"},"#searchInput":{value:""},"#billSortSelect":{value:"priority"}};
+  const prefs=new Map();
+  const ctx=vm.createContext({document:{querySelector:q=>fields[q]||null,querySelectorAll:()=>[]},window:{PaymentCloud:{scopeId:id=>"owner-a:"+id}},localStorage:{getItem:k=>prefs.get(k)||null,setItem:(k,v)=>prefs.set(k,v)},assert,console,crypto:webcrypto,TextEncoder,TextDecoder,btoa,atob});
+  vm.runInContext(fs.readFileSync(path.join(root,"bill-views-v56.js"),"utf8"),ctx);
+  vm.runInContext(app.replace(/\binitializeApp\(\);\s*$/,""),ctx);
+  vm.runInContext(`
+    cards=[{id:"x",bankName:"平日電費",billType:"utilities",dueDate:"2027-01-10",amount:500,paymentMethod:"auto",billingMode:"recurring",note:"測試關鍵字"},{id:"y",bankName:"另一筆",billType:"utilities",dueDate:"2027-01-20",amount:900,paymentMethod:"manual",billingMode:"manual",note:"測試關鍵字"},{id:"z",bankName:"手機",billType:"telecom",dueDate:"2027-01-15",amount:800,paymentMethod:"auto",note:"測試關鍵字"}];
+    applyBillConfig({type:"utilities",keyword:"測試關鍵字",payment:"auto",minAmount:400,maxAmount:600,sort:"amount-desc",group:"month"},{render:false,persist:false});
+    assert.equal(getFilteredCards().map(c=>c.id).join(","),"x");
+    setUiPreference("bill-density","compact");
+    assert.equal(getUiPreference("bill-density","comfortable"),"compact");
+    assert.equal(scopedUiKey("bill-density"),"owner-a:payment-manager-ui-v56:bill-density");
+    window.PaymentCloud.scopeId=id=>"owner-b:"+id;
+    assert.equal(getUiPreference("bill-density","comfortable"),"comfortable");
+    assert.equal(scopedUiKey("bill-density"),"owner-b:payment-manager-ui-v56:bill-density");
+  `,ctx);
+});
 (async()=>{let n=0;for(const [name,fn] of tests){await fn();console.log("PASS",name);n++;}console.log(`${n}/${tests.length} checks passed`);})().catch(error=>{console.error(error);process.exitCode=1;});

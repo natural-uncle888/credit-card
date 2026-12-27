@@ -5,12 +5,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>繳費管理</title>
   <meta name="color-scheme" content="light" />
-  <link rel="manifest" href="manifest.json?v=55" />
+  <link rel="manifest" href="manifest.json?v=56" />
   <meta name="theme-color" content="#315f80" />
-  <link rel="stylesheet" href="style.css?v=55" />
-  <link rel="stylesheet" href="ui-v53.css?v=55" />
-  <link rel="stylesheet" href="cloud.css?v=55" />
-  <link rel="stylesheet" href="workspace-v55.css?v=55" />
+  <link rel="stylesheet" href="style.css?v=56" />
+  <link rel="stylesheet" href="ui-v53.css?v=56" />
+  <link rel="stylesheet" href="cloud.css?v=56" />
+  <link rel="stylesheet" href="workspace-v55.css?v=56" />
+  <link rel="stylesheet" href="bill-workspace-v56.css?v=56" />
 </head>
 <body class="cloud-gated">
   <section id="cloudGate" class="cloud-gate" aria-labelledby="cloudGateTitle">
@@ -38,7 +39,7 @@
   </section>
   <div class="app">
     <header class="hero workspace-header">
-      <div class="workspace-brand"><img src="icon-192.png" alt="" /><div><h1>繳費管理</h1><span class="hero-version">v55｜雲端版面優化</span><span class="visually-hidden">目前版本 v55</span></div></div>
+      <div class="workspace-brand"><img src="icon-192.png" alt="" /><div><h1>繳費管理</h1><span class="hero-version">v56｜進階帳單管理</span><span class="visually-hidden">目前版本 v56</span></div></div>
       <section id="cloudStatus" class="cloud-status" hidden aria-label="Neon 雲端同步狀態">
       <div class="cloud-status-content">
         <div id="cloudStatusText" class="cloud-status-line" role="status">正在同步</div>
@@ -303,7 +304,7 @@
             <div class="panel-title list-title">
               <div class="bill-list-heading"><h2>帳單清單</h2><div class="list-head-actions"><button type="button" id="billSelectionMode" class="small-btn" aria-pressed="false">選取</button><div class="view-switch" role="group" aria-label="桌機清單顯示方式"><button type="button" class="small-btn active" data-bill-layout="list" aria-pressed="true">清單</button><button type="button" class="small-btn" data-bill-layout="cards" aria-pressed="false">卡片</button></div></div></div>
               <div class="list-tools">
-                <input id="searchInput" type="search" placeholder="搜尋名稱" aria-label="搜尋帳單名稱或公司名稱" />
+                <input id="searchInput" type="search" maxlength="120" placeholder="搜尋帳單或備註" aria-label="搜尋帳單名稱、類型或備註" />
                 <div class="desktop-filter" id="desktopFilterControls">
                 <select id="typeFilterSelect" aria-label="篩選帳單類型">
                   <option value="all">全部類型</option>
@@ -329,21 +330,29 @@
                   <option value="paid">已繳</option>
                   <option value="urgent">提醒中</option>
                   <option value="overdue">已逾期</option>
+                  <option value="completed">已結束</option>
                 </select>
                 <select id="billSortSelect" aria-label="帳單排列方式">
                   <option value="priority">依處理優先順序</option>
-                  <option value="due">依截止日期</option>
+                  <option value="due">截止日由近至遠</option>
+                  <option value="due-desc">截止日由遠至近</option>
                   <option value="amount-desc">金額由高至低</option>
                   <option value="amount-asc">金額由低至高</option>
                   <option value="type">依帳單類型</option>
-                  <option value="name">依帳單名稱</option>
+                  <option value="name">帳單名稱 A → Z</option>
+                  <option value="name-desc">帳單名稱 Z → A</option>
                   <option value="payment">依繳費方式</option>
                 </select></div>
-                <button type="button" id="openBillFilters" class="small-btn mobile-filter">篩選與排序 <b id="activeFilterCount" hidden>0</b></button>
+                <button type="button" id="openBillFilters" class="small-btn mobile-filter v56-more-filters">篩選與排序 <b id="activeFilterCount" hidden>0</b></button>
               </div>
             </div>
-            <div class="list-results"><span id="billResultCount" role="status"></span><button type="button" id="resetBillFilters" class="text-btn" hidden>清除篩選</button></div>
+            <div class="list-results"><div><span id="billResultCount" role="status"></span><span id="v56ResultTotals"></span></div><button type="button" id="resetBillFilters" class="text-btn" hidden>清除篩選</button></div>
+            <div id="v56FilterSummary" class="v56-filter-summary" hidden></div>
             </div>
+            <section class="v56-views-panel" aria-label="我的帳單檢視">
+              <div class="v56-views-head"><h3>我的檢視</h3><div class="v56-view-actions"><button id="saveBillView" type="button" class="small-btn">儲存檢視</button><button id="manageBillViews" type="button" class="small-btn">管理</button></div></div>
+              <div id="savedBillViews" class="v56-view-chips" aria-label="已儲存的檢視"></div>
+            </section>
             <div class="bill-filter-chips" aria-label="快速篩選帳單">
               <button type="button" class="bill-filter-chip active" data-bill-filter-chip="all">全部 <b id="chipAllCount">0</b></button>
               <button type="button" class="bill-filter-chip danger" data-bill-filter-chip="overdue">逾期 <b id="chipOverdueCount">0</b></button>
@@ -351,6 +360,7 @@
               <button type="button" class="bill-filter-chip" data-bill-filter-chip="unpaid-month">本月待繳 <b id="chipMonthCount">0</b></button>
               <button type="button" class="bill-filter-chip" data-bill-filter-chip="auto">自動扣款 <b id="chipAutoCount">0</b></button>
             </div>
+            <div class="v56-list-extras"><button type="button" class="small-btn" id="displayBillPrefs">顯示設定</button><button type="button" class="small-btn" id="exportBillCSV">匯出清單 CSV</button><span id="v56GroupInfo"></span></div>
             <div id="billBulkToolbar" class="bill-bulk-toolbar hidden" aria-label="批次操作帳單">
               <label class="bill-select-all">
                 <input id="selectAllBills" type="checkbox" />
@@ -713,8 +723,9 @@
 
 
   <script src="https://accounts.google.com/gsi/client" async defer></script>
-  <script src="ui-v53.js?v=55"></script>
-  <script src="cloud.js?v=55"></script>
-  <script src="app-v55.js?v=55"></script>
+  <script src="ui-v53.js?v=56"></script>
+  <script src="cloud.js?v=56"></script>
+  <script src="bill-views-v56.js?v=56"></script>
+  <script src="app-v56.js?v=56"></script>
 </body>
 </html>
