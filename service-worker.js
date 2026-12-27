@@ -1,9 +1,11 @@
-const CACHE_NAME = 'payment-manager-v52-mobile-list';
+const CACHE_NAME = 'payment-manager-v53-ui';
 const ASSETS = [
   "./",
   "./index.html",
   "./style.css",
   "./app.js",
+  "./ui-v53.css",
+  "./ui-v53.js",
   "./manifest.json",
   "./icon-192.png",
   "./icon-512.png"
@@ -17,7 +19,7 @@ self.addEventListener("install", event => {
 self.addEventListener("activate", event => {
   event.waitUntil(
     caches.keys().then(keys => Promise.all(
-      keys.filter(key => key !== CACHE_NAME).map(key => caches.delete(key))
+      keys.filter(key => key.startsWith("payment-manager-") && key !== CACHE_NAME).map(key => caches.delete(key))
     ))
   );
   self.clients.claim();
