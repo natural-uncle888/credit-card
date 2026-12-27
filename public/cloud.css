@@ -1,0 +1,39 @@
+/* v54 cloud connection and migration views, using v53 UI tokens. */
+.cloud-gated .app,.cloud-gated .mobile-quick-nav{display:none!important}
+#cloudGate[hidden],#cloudStatus[hidden],#cloudGate [hidden],#cloudStatus [hidden],#cloudPendingExport[hidden]{display:none!important}
+.cloud-gate{
+ min-height:100vh;min-height:100dvh;display:grid;place-items:center;padding:24px 16px;
+ background:radial-gradient(ellipse at top left,#e1edf6 0,transparent 36rem),#f3f6f9;
+}
+.cloud-gate-card{width:min(470px,100%);padding:clamp(22px,4vw,34px);border:1px solid #e2eaf1;background:white;border-radius:26px;box-shadow:0 18px 56px #233c5416;display:grid;gap:16px}
+.cloud-mark{display:flex;align-items:center;gap:12px;font-weight:750;color:#2b4d68;font-size:17px}
+.cloud-mark img{width:42px;height:42px;object-fit:cover;border-radius:12px}
+.cloud-gate-card h1{font-size:27px;color:#1d354d;line-height:1.36;letter-spacing:-.02em;margin:6px 0 0}
+.cloud-gate-card .cloud-gate-text{color:#536c80;line-height:1.75;margin:0;font-size:15px;overflow-wrap:anywhere}
+.cloud-gate-actions,.cloud-migration{display:grid;gap:10px}
+.cloud-gate-actions button,.cloud-migration button{min-height:48px}
+.cloud-login-area{padding:8px 0;display:flex;justify-content:center}
+.cloud-migration-info{font-size:14px;color:#345873;line-height:1.6;padding:12px;background:#eef5fa;border-radius:12px;margin:0}
+.cloud-password-box{display:grid;gap:12px;padding:12px;border:1px solid #dce5ee;border-radius:12px}
+.cloud-password-box p{margin:0;font-size:13px;color:#62788a;line-height:1.65}
+.cloud-status{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 15px;margin:12px 0;border:1px solid #dce7ef;background:white;border-radius:15px;box-shadow:0 4px 16px #233c540a}
+.cloud-status-content{display:flex;flex-direction:column;min-width:0;gap:3px}
+.cloud-status-line{font-weight:700;color:#22694d;font-size:14px;display:flex;align-items:center;gap:7px;overflow-wrap:anywhere}
+.cloud-status-line::before{content:"";width:9px;height:9px;flex:0 0 9px;border-radius:50%;background:#21956d}
+.cloud-status[data-state="busy"] .cloud-status-line{color:#315f80}
+.cloud-status[data-state="busy"] .cloud-status-line::before{background:#6092b6}
+.cloud-status[data-state="warning"] .cloud-status-line{color:#855814}
+.cloud-status[data-state="warning"] .cloud-status-line::before{background:#d39b35}
+.cloud-status[data-state="error"] .cloud-status-line{color:#b72b46}
+.cloud-status[data-state="error"] .cloud-status-line::before{background:#b72b46}
+.cloud-status-who{font-size:12px;color:#64748b;overflow-wrap:anywhere}
+.cloud-status-actions{display:flex;gap:7px;flex-wrap:wrap;justify-content:flex-end}
+.cloud-status-actions button{min-height:40px;white-space:nowrap}
+.cloud-settings-actions{display:flex;gap:8px;flex-wrap:wrap}
+.cloud-settings-actions button{min-height:44px}
+@media(max-width:640px){
+ .cloud-gate-card{padding:22px 18px;border-radius:22px}
+ .cloud-status{align-items:stretch;flex-direction:column;padding:10px 12px;gap:8px}
+ .cloud-status-actions{justify-content:stretch}
+ .cloud-status-actions button{flex:1;min-height:42px}
+}

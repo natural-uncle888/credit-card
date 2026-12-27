@@ -1,0 +1,715 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>繳費管理</title>
+  <meta name="color-scheme" content="light" />
+  <link rel="manifest" href="manifest.json?v=54" />
+  <meta name="theme-color" content="#315f80" />
+  <link rel="stylesheet" href="style.css?v=54" />
+  <link rel="stylesheet" href="ui-v53.css?v=54" />
+  <link rel="stylesheet" href="cloud.css?v=54" />
+</head>
+<body class="cloud-gated">
+  <section id="cloudGate" class="cloud-gate" aria-labelledby="cloudGateTitle">
+    <div class="cloud-gate-card">
+      <div class="cloud-mark"><img src="icon-192.png" alt="" />繳費管理</div>
+      <h1 id="cloudGateTitle">正在連線 Neon</h1>
+      <p id="cloudGateText" class="cloud-gate-text" role="status">正在檢查登入狀態及雲端服務…</p>
+      <div id="cloudLoginArea" class="cloud-login-area" hidden><div id="cloudGoogleButton"></div></div>
+      <div id="cloudMigrationArea" class="cloud-migration" hidden>
+        <p id="cloudMigrationText" class="cloud-migration-info"></p>
+        <div id="cloudMigrationPassword" class="cloud-password-box" hidden>
+          <p>舊版帳號資料尚未加密。請先在此裝置設定主密碼；未加密資料不會傳到 Neon。</p>
+          <label>帳號庫主密碼<input id="cloudMasterPassword" type="password" minlength="8" autocomplete="new-password" placeholder="至少 8 碼" /></label>
+          <label>確認主密碼<input id="cloudMasterConfirm" type="password" minlength="8" autocomplete="new-password" placeholder="再次輸入主密碼" /></label>
+        </div>
+        <button id="cloudMigrate" type="button" class="primary-btn">移轉此裝置的舊版資料</button>
+        <button id="cloudCreateEmpty" type="button" class="secondary-btn">建立空白雲端資料</button>
+      </div>
+      <div id="cloudGateActions" class="cloud-gate-actions" hidden>
+        <button id="cloudPendingDownload" type="button" class="secondary-btn" hidden>匯出尚未確認的資料</button>
+        <button id="cloudRetry" type="button" class="primary-btn" hidden>重新載入／登入</button>
+      </div>
+      <noscript>請啟用 JavaScript 才能登入及使用繳費管理。</noscript>
+    </div>
+  </section>
+  <div class="app">
+    <header class="hero">
+      <div>
+        <p class="eyebrow">Payment Reminder</p>
+        <h1>繳費管理</h1>
+        <p class="subtitle">用分頁管理帳單、帳號密碼、繳費紀錄與備份設定，支援信用卡、水電、瓦斯與天然氣、電信與網路、保險費等帳單。<br><span class="hero-version">目前版本 v54｜Neon 雲端資料同步</span></p>
+      </div>
+    </header>
+    <section id="cloudStatus" class="cloud-status" hidden aria-label="Neon 雲端同步狀態">
+      <div class="cloud-status-content">
+        <div id="cloudStatusText" class="cloud-status-line" role="status">正在同步</div>
+        <span id="cloudStatusWho" class="cloud-status-who"></span>
+      </div>
+      <div class="cloud-status-actions">
+        <button id="cloudRefresh" type="button" class="small-btn">重新載入雲端</button>
+        <button id="cloudLogout" type="button" class="small-btn">登出</button>
+      </div>
+    </section>
+
+    <nav class="tab-nav" aria-label="主要功能分頁">
+      <button class="tab-btn active" type="button" data-tab="bills" aria-selected="true">帳單</button>
+      <button class="tab-btn" type="button" data-tab="accounts" aria-selected="false">帳號</button>
+      <button class="tab-btn" type="button" data-tab="history" aria-selected="false">紀錄</button>
+      <button class="tab-btn" type="button" data-tab="settings" aria-selected="false">設定</button>
+    </nav>
+
+    <main class="tab-shell">
+      <section id="tab-bills" class="tab-panel active" data-tab-panel="bills">
+        <nav class="bill-subtab-nav bill-workspace-nav" aria-label="帳單分區">
+          <button class="bill-subtab-btn active" type="button" data-bill-view="list" aria-pressed="true">帳單清單</button>
+          <button class="bill-subtab-btn" type="button" data-bill-view="todo" aria-pressed="false">待處理</button>
+          <button class="bill-subtab-btn" type="button" data-bill-view="forecast" aria-pressed="false">支出預估</button>
+          <button class="bill-subtab-btn bill-add-button" type="button" data-bill-view="form" aria-pressed="false">＋新增</button>
+        </nav>
+        <div id="billReminderStrip" class="bill-reminder-strip" aria-label="帳單提醒摘要"></div>
+        <div data-bill-overview>
+<section class="dashboard-card home-overview" aria-label="本月繳費概況">
+          <div class="dashboard-head">
+            <div>
+              <span>This month</span>
+              <h2>本月概況</h2>
+              <p>先掌握本月要準備多少、已完成多少，以及是否有逾期項目。</p>
+            </div>
+          </div>
+          <div class="dashboard-grid home-overview-grid">
+            <button type="button" class="dashboard-tile total" data-dashboard-filter="month-total">
+              <span>本月預估支出</span>
+              <strong id="dashboardMonthExpected">NT$0</strong>
+              <em>已繳 + 本月待繳</em>
+            </button>
+            <button type="button" class="dashboard-tile success" data-dashboard-filter="paid-month">
+              <span>本月已繳</span>
+              <strong id="dashboardMonthPaid">NT$0</strong>
+              <em id="dashboardMonthPaidCount">0 筆紀錄</em>
+            </button>
+            <button type="button" class="dashboard-tile" data-dashboard-filter="unpaid-month">
+              <span>本月待繳</span>
+              <strong id="dashboardMonthUnpaid">NT$0</strong>
+              <em id="dashboardMonthUnpaidCount">0 筆帳單</em>
+            </button>
+            <button type="button" class="dashboard-tile danger" data-dashboard-filter="overdue">
+              <span>已逾期</span>
+              <strong id="dashboardOverdueAmount">NT$0</strong>
+              <em><b id="dashboardOverdueCount">0</b> 筆需要處理</em>
+            </button>
+          </div>
+        </section>
+<p id="pendingAmountSummary" class="pending-summary" role="status"></p>
+        </div>
+        <section class="bill-view-panel" data-bill-view-panel="todo" hidden>
+          <div class="todo-filter-nav" aria-label="待處理分類">
+            <button type="button" class="small-btn active" data-todo-kind="urgent" aria-pressed="true">近期到期</button>
+            <button type="button" class="small-btn" data-todo-kind="pending" aria-pressed="false">待補金額</button>
+            <button type="button" class="small-btn" data-todo-kind="renewal" aria-pressed="false">訂閱與分期</button>
+          </div>
+<section data-todo-section="urgent" class="priority-due-card" aria-label="下一步要處理">
+          <div class="priority-due-head">
+            <div>
+              <span>Next actions</span>
+              <h2>下一步要處理</h2>
+              <p>優先顯示逾期、今天到期與未來 7 天內的帳單，可直接查看或標記已繳。</p>
+            </div>
+            <strong id="priorityDueCount">0</strong>
+          </div>
+          <div id="priorityDueList" class="priority-due-list empty">目前沒有急需處理的帳單。</div>
+        </section>
+<section data-todo-section="pending" hidden class="panel pending-amount-panel" aria-label="待補金額清單">
+          <div class="section-head"><h2>待補金額 <span id="pendingAmountCount">0</span></h2></div>
+          <p class="section-desc">集中列出所有期別尚未確認金額的帳單；確定為零元時可填入 0。</p>
+          <div id="pendingAmountList"></div>
+        </section>
+<section data-todo-section="renewal" hidden class="panel renewal-panel"><h2>訂閱與分期</h2><p class="section-desc">到期後會持續列出，直到延長到期日、取消結束管理或刪除帳單。提醒僅於開啟網站時顯示。</p><h3>訂閱到期／續約</h3><div id="renewalReminders"></div><h3>貸款與分期進度</h3><p class="section-desc">剩餘未繳期數包含目前這一期；確認本期後才推進。既有貸款若未設定期數，可直接編輯補登。</p><div id="installmentProgress"></div></section>
+        </section>
+        <section class="bill-view-panel" data-bill-view-panel="forecast" hidden>
+<section class="panel forecast-panel"><h2>未來三個月支出預估</h2><p class="section-desc">下個月起三個完整月份，依現有週期及結束設定推估，不會建立實際帳單。合計僅含已填金額與固定支出；未出帳的浮動金額及未來房租水電另標示待確認。僅追蹤分期不計入預估。本月與過往逾期款請看帳單清單。</p><div id="futureExpenseList"></div></section>
+        </section>
+
+        <div class="bills-grid">
+          <section class="panel form-panel bill-view-panel" data-bill-view-panel="form">
+            <div class="panel-title">
+              <h2 id="formTitle">新增帳單</h2>
+              <button type="button" class="text-btn" data-bill-back>返回清單</button>
+              <button id="resetBtn" class="text-btn hidden">取消編輯</button>
+            </div>
+
+            <form id="cardForm" class="bill-form">
+              <input type="hidden" id="cardId" />
+
+              <details class="bill-form-section bill-form-details" open>
+                <summary class="form-section-head">
+                  <span class="section-step">01</span>
+                  <div>
+                    <h3>基本資料</h3>
+                    <p>先填帳單來源與名稱，之後清單比較好辨識。</p>
+                  </div>
+                  <span class="section-toggle" aria-hidden="true"></span>
+                </summary>
+                <div class="bill-form-fields basic-fields">
+                  <label>
+                    帳單類型
+                    <select id="billType" required>
+                      <option value="credit-card">信用卡</option>
+                      <option value="utilities">水電、瓦斯與天然氣</option>
+                      <option value="telecom">電信與網路</option>
+                      <option value="insurance">保險費</option>
+                      <option value="subscription">訂閱與會員</option>
+                      <option value="rent">房租</option>
+                      <option value="management">管理費</option>
+                      <option value="loan">貸款</option>
+                      <option value="parking">停車／月租車位</option>
+                      <option value="education">教育／學費</option>
+                      <option value="tax">稅費（牌照稅／房屋稅／地價稅）</option>
+                      <option value="vehicle-fee">汽機車燃料使用費</option>
+                      <option value="social-insurance">健保／勞保費</option>
+                      <option value="shopping-installment">購物分期</option>
+                      <option value="other">其他</option>
+                    </select>
+                  </label>
+                  <label>
+                    <span id="bankNameLabelText">單位 / 銀行 / 公司名稱</span>
+                    <input id="bankName" type="text" placeholder="例如：玉山銀行、台電、中華電信、保險公司" required />
+                  </label>
+                  <label>
+                    <span id="cardNameLabelText">帳單名稱（選填）</span>
+                    <input id="cardName" type="text" placeholder="例如：U Bear 卡、家裡電費、手機門號，可不填" />
+                  </label>
+                  <label>
+                    帳單模式
+                    <select id="billingMode" required>
+                      <option value="recurring">循環：已繳後建立下期</option>
+                      <option value="manual">手動：已繳後不建立下期</option>
+                    </select>
+                  </label>
+                  <label id="recurrenceIntervalField">
+                    重複週期
+                    <select id="recurrenceInterval">
+                      <option value="monthly">每月</option>
+                      <option value="bimonthly">每 2 個月</option>
+                      <option value="quarterly">每季 / 每 3 個月</option>
+                      <option value="semiannual">每半年</option>
+                      <option value="yearly">每年</option>
+                      <option value="custom">自訂月數</option>
+                    </select>
+                  </label>
+                  <label id="customCycleMonthsField" class="hidden">
+                    自訂間隔月數
+                    <input id="customCycleMonths" type="number" min="1" max="36" inputmode="numeric" placeholder="例如：4" />
+                  </label>
+                  <label>結束管理
+                    <select id="planType"><option value="none">持續循環／不指定結束</option><option value="installment">分期：依總期數結束</option><option value="subscription">到期日：依約停止續建</option></select>
+                  </label>
+                  <label data-plan-fields="installment" hidden>本次待繳第幾期<input id="currentPeriod" type="number" min="1" max="1200" step="1" value="1"></label>
+                  <label data-plan-fields="installment" hidden>總期數<input id="totalPeriods" type="number" min="1" max="1200" step="1" placeholder="例如：24、60、360"></label>
+                  <label data-plan-fields="subscription" hidden>到期日<input id="subscriptionEndDate" type="date"></label>
+                  <label data-plan-fields="subscription" hidden>提前幾天提醒續約<input id="renewalRemindDays" type="number" min="0" max="365" value="30"></label>
+                  <p class="field-note wide-field">金額為每期應繳金額；年繳、季繳等請在日期區填寫完整本期付款日期。使用自動續建需選「循環」帳單模式。分期最後一期繳清後不再續建；訂閱不建立超過到期日的帳單。續約後請編輯到期日及付款日。提醒會顯示於「待處理 → 訂閱與分期」。</p>
+
+                  <label data-type-fields="shopping-installment" hidden class="wide-field"><span><input id="trackingOnly" type="checkbox"> 已列入信用卡帳單，僅追蹤期數</span><small>不計入支出合計、類別分析及未來預估；確認本期後才推進期數。</small></label>
+                  <label data-type-fields="insurance" hidden>保障起日（選填）<input id="coverageStartDate" type="date"></label>
+                  <label data-type-fields="insurance" hidden>保障迄日（選填）<input id="coverageEndDate" type="date"></label>
+                  <p data-type-fields="insurance" hidden class="field-note wide-field">保障期間僅供備查，與繳費週期分開；不會依保障迄日自動終止繳費。</p>
+                  <label data-type-fields="rent" hidden>租約到期日（選填）<input id="leaseEndDate" type="date"></label>
+                  <p data-type-fields="rent" hidden class="field-note wide-field">租約到期日僅供備查；若希望停止續建，可在結束管理指定到期日。</p>
+
+                </div>
+              </details>
+
+              <details class="bill-form-section bill-form-details">
+                <summary class="form-section-head">
+                  <span class="section-step">02</span>
+                  <div>
+                    <h3 id="dateAmountTitle">日期與金額</h3>
+                    <p id="dateAmountHint">截止日與金額會用來計算提醒、逾期與本期未繳合計。</p>
+                  </div>
+                  <span class="section-toggle" aria-hidden="true"></span>
+                </summary>
+                <div class="bill-form-fields four-fields">
+                  <label id="statementDateField">
+                    <span id="statementDateLabelText">帳單日</span>
+                    <input id="statementDate" type="date" required />
+                  </label>
+                  <label id="dueDateField">
+                    <span id="dueDateLabelText">繳費截止日</span>
+                    <input id="dueDate" type="date" required />
+                  </label>
+                  <label id="monthlyPaymentDayField" class="hidden">
+                    <span id="monthlyPaymentDayLabelText">每月付款日</span>
+                    <input id="monthlyPaymentDay" type="number" min="1" max="31" inputmode="numeric" placeholder="例如：10" />
+                  </label>
+                  <label>
+                    <span id="amountLabelText">應繳金額</span>
+                    <input id="amount" type="text" inputmode="numeric" placeholder="可先留空，之後再補金額" />
+                  </label>
+                  <div id="rentExtraField" class="rent-extra-field hidden">
+                    <div class="rent-extra-head">
+                      <strong>房租額外費用</strong>
+                      <span>收到帳單時可手動加水費、電費，系統會自動加總。</span>
+                    </div>
+                    <div class="rent-extra-grid">
+                      <label>
+                        水費
+                        <input id="rentWaterAmount" type="text" inputmode="numeric" placeholder="例如：300" />
+                      </label>
+                      <label>
+                        電費
+                        <input id="rentElectricAmount" type="text" inputmode="numeric" placeholder="例如：1200" />
+                      </label>
+                      <div class="rent-total-preview" aria-live="polite">
+                        <span>本期房租總額</span>
+                        <strong id="rentTotalPreview">NT$0</strong>
+                      </div>
+                    </div>
+                  </div>
+                  <label id="amountModeField">
+                    金額模式
+                    <select id="amountMode" required>
+                      <option value="variable">浮動金額：下期需重新輸入</option>
+                      <option value="fixed">固定金額：下期自動保留</option>
+                    </select>
+                  </label>
+                  <label id="minimumAmountField">
+                    最低應繳金額
+                    <input id="minimumAmount" type="text" inputmode="numeric" placeholder="例如：1000，可填 0" />
+                  </label>
+                  <p id="paymentScheduleHint" class="field-note hidden">此類型會依設定自動調整欄位。</p>
+                </div>
+              </details>
+
+              <details class="bill-form-section bill-form-details">
+                <summary class="form-section-head">
+                  <span class="section-step">03</span>
+                  <div>
+                    <h3>繳費與提醒</h3>
+                    <p>設定繳費方式、循環模式與提前提醒天數。</p>
+                  </div>
+                  <span class="section-toggle" aria-hidden="true"></span>
+                </summary>
+                <div class="bill-form-fields payment-fields">
+                  <label>
+                    繳費方式
+                    <select id="paymentMethod" required>
+                      <option value="manual">手動繳費</option>
+                      <option value="auto">自動扣繳</option>
+                    </select>
+                  </label>
+                  <label>
+                    提前提醒天數
+                    <input id="remindDays" type="number" min="0" inputmode="numeric" value="7" required />
+                  </label>
+                  <label class="wide-field">
+                    繳費帳戶備註
+                    <input id="paymentAccount" type="text" placeholder="例如：中信活存、玉山帳戶，或記得先補錢" />
+                  </label>
+                </div>
+              </details>
+
+              <details class="bill-form-section bill-form-details note-section">
+                <summary class="form-section-head">
+                  <span class="section-step">04</span>
+                  <div>
+                    <h3>備註</h3>
+                    <p>可記錄自動扣繳、補錢、特殊繳費方式等提醒。</p>
+                  </div>
+                  <span class="section-toggle" aria-hidden="true"></span>
+                </summary>
+                <label>
+                  備註
+                  <textarea id="note" rows="3" placeholder="例如：確認是否自動扣繳"></textarea>
+                </label>
+                <p class="helper-text">自動扣繳也建議保留提醒，用來確認扣款是否成功。帳單模式選「循環」時，已繳後會建立下期；選「手動」時，只會留下繳費紀錄，不會自動產生下一期。</p>
+              </details>
+
+              <div class="bill-form-actions">
+                <button class="primary-btn" type="submit">儲存帳單</button>
+              </div>
+            </form>
+          </section>
+
+          <section class="panel list-panel bill-view-panel active" data-bill-view-panel="list">
+            <div class="bill-list-search-bar">
+            <div class="panel-title list-title">
+              <h2>帳單清單</h2>
+              <div class="list-tools">
+                <input id="searchInput" type="search" placeholder="搜尋名稱" aria-label="搜尋帳單名稱或公司名稱" />
+                <select id="typeFilterSelect" aria-label="篩選帳單類型">
+                  <option value="all">全部類型</option>
+                  <option value="credit-card">信用卡</option>
+                  <option value="utilities">水電、瓦斯與天然氣</option>
+                  <option value="telecom">電信與網路</option>
+                  <option value="insurance">保險費</option>
+                  <option value="subscription">訂閱與會員</option>
+                  <option value="rent">房租</option>
+                  <option value="management">管理費</option>
+                  <option value="loan">貸款</option>
+                  <option value="parking">停車／月租車位</option>
+                      <option value="education">教育／學費</option>
+                      <option value="tax">稅費（牌照稅／房屋稅／地價稅）</option>
+                      <option value="vehicle-fee">汽機車燃料使用費</option>
+                      <option value="social-insurance">健保／勞保費</option>
+                      <option value="shopping-installment">購物分期</option>
+                      <option value="other">其他</option>
+                </select>
+                <select id="filterSelect" aria-label="篩選狀態">
+                  <option value="all">全部狀態</option>
+                  <option value="unpaid">未繳</option>
+                  <option value="paid">已繳</option>
+                  <option value="urgent">提醒中</option>
+                  <option value="overdue">已逾期</option>
+                </select>
+              </div>
+            </div>
+            </div>
+            <div class="bill-filter-chips" aria-label="快速篩選帳單">
+              <button type="button" class="bill-filter-chip active" data-bill-filter-chip="all">全部 <b id="chipAllCount">0</b></button>
+              <button type="button" class="bill-filter-chip danger" data-bill-filter-chip="overdue">逾期 <b id="chipOverdueCount">0</b></button>
+              <button type="button" class="bill-filter-chip warning" data-bill-filter-chip="week">7 天內 <b id="chipWeekCount">0</b></button>
+              <button type="button" class="bill-filter-chip" data-bill-filter-chip="unpaid-month">本月待繳 <b id="chipMonthCount">0</b></button>
+              <button type="button" class="bill-filter-chip" data-bill-filter-chip="auto">自動扣款 <b id="chipAutoCount">0</b></button>
+            </div>
+            <div id="billBulkToolbar" class="bill-bulk-toolbar hidden" aria-label="批次操作帳單">
+              <label class="bill-select-all">
+                <input id="selectAllBills" type="checkbox" />
+                <span>全選目前清單</span>
+              </label>
+              <span id="selectedBillsCount">已選 0 筆</span>
+              <strong id="selectedBillsTotal" aria-live="polite">NT$0</strong>
+              <button type="button" id="clearBillSelection" class="small-btn">清除選取</button>
+              <button id="markSelectedBillsPaidBtn" class="small-btn pay" type="button" disabled>批次標記已繳</button>
+              <button id="uploadSelectedBillsCalendarBtn" class="small-btn" type="button" disabled>批次加入日曆</button>
+              <button id="deleteSelectedBillsBtn" class="small-btn delete" type="button" disabled>批次刪除</button>
+            </div>
+            <div id="emptyState" class="empty-state">
+              <div class="empty-icon">💳</div>
+              <h3>目前沒有資料</h3>
+              <p>先新增一筆帳單，就能看到到期提醒。</p>
+            </div>
+            <div id="cardList" class="card-list"></div>
+          </section>
+        </div>
+      </section>
+
+      <section id="tab-accounts" class="tab-panel" data-tab-panel="accounts">
+        <section class="panel account-panel">
+          <div class="panel-title list-title">
+            <div>
+              <h2>帳號密碼備忘 </h2>
+              <p class="section-desc">帳號資料獨立放在帳號分頁，可搜尋、加密鎖定、忘記主密碼時重設，並支援多選或全選刪除。資料只存在目前裝置瀏覽器，重要密碼仍建議使用專業密碼管理器。</p>
+            </div>
+          </div>
+
+
+
+          <section id="accountVaultLock" class="account-vault-lock locked" aria-live="polite">
+            <div class="account-vault-copy">
+              <h3>帳號資料已鎖定</h3>
+              <p>請輸入主密碼解鎖。第一次使用時，這組主密碼會用來加密帳號資料；之後忘記主密碼將無法還原。</p>
+            </div>
+            <div class="account-vault-side">
+              <form id="accountVaultForm" class="account-vault-form">
+                <label>
+                  主密碼
+                  <input id="accountVaultPassword" type="password" autocomplete="current-password" placeholder="至少 8 碼" required />
+                </label>
+                <div class="account-vault-actions">
+                  <button id="unlockAccountBtn" class="primary-btn" type="submit">解鎖帳號資料</button>
+                  <button id="forgotMasterPasswordBtn" class="text-btn" type="button">忘記主密碼 / 重設帳號資料</button>
+                  <button id="changeMasterPasswordBtn" class="text-btn hidden" type="button">更改主密碼</button>
+                  <button id="lockAccountBtn" class="text-btn hidden" type="button">重新鎖定</button>
+                </div>
+                <p id="accountVaultStatus" class="account-vault-status"></p>
+              </form>
+
+              <form id="changeMasterPasswordForm" class="change-password-form hidden">
+                <div>
+                  <h4>更改主密碼</h4>
+                  <p>帳號資料會用新主密碼重新加密。完成後，之後請用新主密碼解鎖。</p>
+                </div>
+                <label>
+                  新主密碼
+                  <input id="newMasterPassword" type="password" autocomplete="new-password" placeholder="至少 8 碼" required />
+                </label>
+                <label>
+                  再輸入一次新主密碼
+                  <input id="confirmMasterPassword" type="password" autocomplete="new-password" placeholder="確認新主密碼" required />
+                </label>
+                <div class="account-vault-actions">
+                  <button class="primary-btn" type="submit">儲存新主密碼</button>
+                  <button id="cancelChangeMasterPasswordBtn" class="text-btn" type="button">取消</button>
+                </div>
+              </form>
+            </div>
+          </section>
+
+          <div id="accountWorkspace" class="account-workspace hidden">
+            <div class="account-subtab-nav" role="tablist" aria-label="帳號頁面子分頁">
+              <button class="account-subtab-btn active" type="button" data-account-view="form" aria-selected="true">新增帳號</button>
+              <button class="account-subtab-btn" type="button" data-account-view="list" aria-selected="false">帳號資料</button>
+            </div>
+
+            <section id="accountFormDetails" class="account-view-panel active" data-account-view-panel="form">
+              <div class="account-section-head">
+                <div>
+                  <h3>新增 / 編輯帳號密碼</h3>
+                  <p class="section-desc">新增繳費網站、帳號、密碼提示或備註。儲存後可到「帳號資料」查看。</p>
+                </div>
+              </div>
+
+              <form id="accountForm" class="account-form">
+                <input type="hidden" id="accountId" />
+                <div class="two-col">
+                  <label>
+                    服務名稱
+                    <input id="accountService" type="text" placeholder="例如：台電、健保快易通、電信官網" required />
+                  </label>
+                  <label>
+                    帳號 / 用戶編號
+                    <input id="accountUsername" type="text" placeholder="例如：Email、手機號碼、用戶編號" required />
+                  </label>
+                </div>
+                <div class="two-col">
+                  <label>
+                    密碼 / 備忘
+                    <div class="password-input-wrap">
+                      <input id="accountPassword" type="password" placeholder="可留空或只填提示" autocomplete="off" />
+                      <button id="toggleAccountPasswordInput" class="password-toggle-btn" type="button" aria-pressed="false">顯示</button>
+                    </div>
+                  </label>
+                  <label>
+                    繳費網址（選填）
+                    <input id="accountUrl" type="url" placeholder="https://..." />
+                  </label>
+                </div>
+                <label>
+                  備註
+                  <textarea id="accountNote" rows="2" placeholder="例如：用自然人憑證登入、扣款帳戶、客服電話"></textarea>
+                </label>
+                <div class="form-actions">
+                  <button class="primary-btn" type="submit">儲存帳號</button>
+                  <button id="resetAccountBtn" class="text-btn hidden" type="button">取消編輯</button>
+                </div>
+              </form>
+            </section>
+
+            <section id="accountListPanel" class="account-view-panel" data-account-view-panel="list">
+              <div class="account-section-head account-list-head">
+                <div>
+                  <h3>帳號資料</h3>
+                  <p class="section-desc">用關鍵字搜尋服務名稱或帳號，不用往下滑很久找資料。</p>
+                </div>
+                <label class="account-search-field">
+                  搜尋帳號
+                  <input id="accountSearchInput" type="search" placeholder="搜尋服務名稱、帳號 / 用戶編號" autocomplete="off" />
+                </label>
+                <div id="accountBulkToolbar" class="account-bulk-toolbar hidden" aria-live="polite">
+                  <label class="account-select-all">
+                    <input id="selectAllAccounts" type="checkbox" />
+                    全選目前列表
+                  </label>
+                  <span id="selectedAccountsCount">已選 0 筆</span>
+                  <button id="deleteSelectedAccountsBtn" class="small-btn delete" type="button" disabled>刪除已選</button>
+                </div>
+              </div>
+
+              <details id="accountImportDetails" class="account-form-shell account-import-shell hidden">
+                <summary>⇩ 匯入瀏覽器帳號密碼 CSV</summary>
+                <div class="account-import-box">
+                  <p class="section-desc">支援 Google/Chrome 密碼管理員、Microsoft Edge 等常見瀏覽器匯出的 CSV。匯入前會先預覽，確認後才會加密存入帳號區。</p>
+                  <div class="import-format-note">
+                    <strong>支援欄位：</strong>name / service、url、username、password、note。<br />
+                    Chrome、Edge 常見格式為：<code>name,url,username,password</code>
+                  </div>
+                  <div class="form-actions">
+                    <button id="importBrowserPasswordsBtn" class="small-btn" type="button">選擇 CSV 檔匯入</button>
+                    <input id="browserPasswordImportFile" class="visually-hidden" type="file" accept=".csv,text/csv" />
+                  </div>
+                </div>
+              </details>
+
+              <div id="accountEmptyState" class="empty-state mini">
+                <p>還沒有帳號密碼備忘。</p>
+              </div>
+              <div id="accountList" class="account-list"></div>
+            </section>
+          </div>
+        </section>
+      </section>
+
+      <section id="tab-history" class="tab-panel" data-tab-panel="history">
+        <section class="panel history-panel">
+          <div class="panel-title history-title-row">
+            <div>
+              <h2>月份分析</h2>
+              <p class="section-desc">依帳單歸屬月份統計已繳金額、類別占比與近 6 個月趨勢；即使晚幾天才按已繳，也會回到原本帳單月份。</p>
+            </div>
+            <div class="history-month-toolbar" aria-label="切換分析月份">
+              <button id="historyPrevMonthBtn" class="small-btn history-month-step" type="button" aria-label="上一個月">‹</button>
+              <label class="history-month-picker">
+                <span class="visually-hidden">分析月份</span>
+                <input id="historyMonthInput" type="month" />
+              </label>
+              <button id="historyNextMonthBtn" class="small-btn history-month-step" type="button" aria-label="下一個月">›</button>
+              <button id="historyCurrentMonthBtn" class="text-btn" type="button">回本月</button>
+            </div>
+          </div>
+
+          <div class="history-summary history-summary-v45">
+            <div class="summary-card compact">
+              <span id="historyMonthTotalLabel">本月已繳</span>
+              <strong id="monthPaidTotal">$0</strong>
+              <em id="historyMonthTotalHint">0 筆紀錄</em>
+            </div>
+            <div class="summary-card compact">
+              <span>平均每筆</span>
+              <strong id="historyAverage">$0</strong>
+              <em>依所選月份已繳紀錄</em>
+            </div>
+            <div class="summary-card compact">
+              <span>較上月</span>
+              <strong id="historyMonthChange">—</strong>
+              <em id="historyMonthChangeHint">上月 $0</em>
+            </div>
+            <div class="summary-card compact">
+              <span>累積繳費紀錄</span>
+              <strong id="historyCount">0</strong>
+              <em>所有月份</em>
+            </div>
+          </div>
+
+          <div class="history-analysis-grid">
+            <section class="history-analysis-card" aria-labelledby="historyCategoryTitle">
+              <div class="history-analysis-head">
+                <div>
+                  <h3 id="historyCategoryTitle">類別支出</h3>
+                  <p id="historyCategorySubtitle">查看各帳單類型占本月已繳金額的比例。</p>
+                </div>
+              </div>
+              <div id="historyCategoryList" class="history-category-list"></div>
+            </section>
+
+            <section class="history-analysis-card" aria-labelledby="historyTrendTitle">
+              <div class="history-analysis-head">
+                <div>
+                  <h3 id="historyTrendTitle">近 6 個月趨勢</h3>
+                  <p>以目前選取月份為終點，比較每月實際已繳總額。</p>
+                </div>
+              </div>
+              <div id="historyTrendList" class="history-trend-list"></div>
+            </section>
+          </div>
+
+          <div class="history-detail-head">
+            <div>
+              <h3 id="historyDetailTitle">本月繳費明細</h3>
+              <p id="historyDetailSubtitle" class="section-desc">0 筆紀錄</p>
+            </div>
+            <div class="history-actions">
+              <button id="toggleHistoryBtn" class="text-btn hidden" type="button">查看全部</button>
+              <button id="clearHistoryBtn" class="text-btn" type="button">清除所有紀錄</button>
+            </div>
+          </div>
+          <div id="historyList" class="history-list"></div>
+        </section>
+      </section>
+
+      <section id="tab-settings" class="tab-panel" data-tab-panel="settings">
+        <section class="panel settings-panel">
+          <div class="panel-title">
+            <div>
+              <h2>設定與備份</h2>
+              <p class="section-desc">通知、加入主畫面、匯出匯入與備份提醒集中放在這裡。</p>
+            </div>
+          </div>
+
+          <div class="settings-grid">
+            <div class="setting-card">
+              <h3>Neon 雲端資料與移轉</h3>
+              <p>登入同一 Google 帳號即可讀取同一份雲端帳單與繳費紀錄。每次儲存均以 Neon 為準，本機保留每個帳號獨立的備份快照。舊版資料不會自動覆蓋雲端版本。</p>
+              <div class="cloud-settings-actions">
+                <button id="cloudLegacyExport" class="small-btn" type="button">匯出此裝置 v53 舊資料</button>
+                <button id="cloudPendingExport" class="small-btn" type="button" hidden>匯出待確認的資料</button>
+              </div>
+            </div>
+            <div class="setting-card">
+              <h3>通知與安裝</h3>
+              <p>瀏覽器通知需要開啟 App 才會檢查；需要更穩定的提醒時，可以使用帳單卡片裡的「上傳 Google 日曆」。</p>
+              <div class="settings-actions">
+                <button id="notifyBtn" class="small-btn" type="button">開啟繳費通知</button>
+                <button id="testNotifyBtn" class="small-btn hidden" type="button">測試通知</button>
+                <button id="installBtn" class="small-btn hidden" type="button">加入主畫面</button>
+              </div>
+            </div>
+
+
+            <div class="setting-card google-calendar-card">
+              <h3>Google 服務</h3>
+              <p>貼上你的 Google OAuth Client ID 後，可使用 Google 日曆提醒與 Google Drive 雲端備份。請確認 Google Calendar API 與 Google Drive API 都已啟用。</p>
+              <label>
+                OAuth Client ID
+                <input id="googleClientId" type="text" inputmode="text" autocomplete="off" placeholder="例如：xxxxx.apps.googleusercontent.com" />
+              </label>
+              <p id="googleCalendarStatus" class="setting-status">尚未設定 OAuth Client ID。</p>
+              <div class="settings-actions">
+                <button id="saveGoogleClientIdBtn" class="small-btn" type="button">儲存 Client ID</button>
+                <button id="disconnectGoogleCalendarBtn" class="small-btn" type="button">中斷本次授權</button>
+              </div>
+            </div>
+
+
+
+            <div class="setting-card google-drive-card">
+              <h3>Google Drive 雲端備份</h3>
+              <p>備份會存到 Google Drive 的 App 專用資料夾，不會散落在一般雲端硬碟檔案列表。換裝置時可用同一組 Google 帳號還原。</p>
+              <p id="googleDriveStatus" class="setting-status">尚未建立 Google Drive 雲端備份。</p>
+              <div class="settings-actions">
+                <button id="backupToGoogleDriveBtn" class="small-btn" type="button">備份到 Drive</button>
+                <button id="restoreFromGoogleDriveBtn" class="small-btn" type="button">從 Drive 還原</button>
+              </div>
+              <p class="helper-text">還原經確認後會覆蓋目前 Neon 主資料；建議還原前先匯出一份 JSON。</p>
+            </div>
+
+            <div class="setting-card">
+              <h3>本機資料備份</h3>
+              <p>主資料儲存在 Neon；此裝置也保留登入帳號的本機快照。仍可匯出 JSON 或備份到 Google Drive。</p>
+              <div class="settings-actions">
+                <button id="exportBtn" class="small-btn" type="button">匯出資料</button>
+                <button id="importBtn" class="small-btn" type="button">匯入資料</button>
+                <input id="importFile" class="visually-hidden" type="file" accept="application/json,.json" />
+              </div>
+            </div>
+          </div>
+
+          <section class="setting-card local-versions"><h3>備份版本與還原前快照</h3><p class="section-desc">此裝置按 Google 帳號保留最近 30 份本機快照及手動版本。還原將經確認寫入 Neon。清除網站資料只會刪除本機快照，已儲存的 Neon 資料仍保留。</p><button id="createLocalVersion" type="button" class="small-btn">立即建立版本</button><div id="localVersionList" aria-live="polite"></div></section>
+          <section id="backupReminder" class="backup-reminder hidden" aria-live="polite">
+            <div>
+              <strong>建議備份資料</strong>
+              <p id="backupReminderText">你已經一段時間沒有匯出備份。</p>
+            </div>
+            <button id="backupNowBtn" class="small-btn" type="button">立即匯出</button>
+          </section>
+        </section>
+      </section>
+    </main>
+  </div>
+
+
+  <nav class="mobile-quick-nav" aria-label="手機快捷導航">
+    <button class="mobile-quick-btn active" type="button" data-mobile-quick="bill-list">帳單清單</button>
+    <button class="mobile-quick-btn" type="button" data-mobile-quick="bill-form">新增帳單</button>
+    <button class="mobile-quick-btn" type="button" data-mobile-quick="account-form">新增帳號</button>
+    <button class="mobile-quick-btn" type="button" data-mobile-quick="account-list">帳號資料</button>
+  </nav>
+
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
+  <script src="ui-v53.js?v=54"></script>
+  <script src="cloud.js?v=54"></script>
+  <script src="app.js?v=54"></script>
+</body>
+</html>

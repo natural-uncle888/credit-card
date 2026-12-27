@@ -4,7 +4,7 @@
   "start_url": "./index.html",
   "display": "standalone",
   "background_color": "#f3f6fa",
-  "theme_color": "#3f6f9f",
+  "theme_color": "#315f80",
   "icons": [
     {
       "src": "icon-192.png",
@@ -17,5 +17,5 @@
       "type": "image/png"
     }
   ],
-  "description": "繳費管理 v49，帳單分區、提醒摘要與精簡清單"
+  "description": "繳費管理 v53：統一彈窗、自訂選擇器與手機操作介面"
 }

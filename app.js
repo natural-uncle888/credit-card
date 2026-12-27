@@ -321,12 +321,14 @@ function createDialogElements() {
 
   backdrop.appendChild(dialog);
   document.body.appendChild(backdrop);
+  window.PaymentUI?.modalOpened(backdrop);
   return { backdrop, dialog };
 }
 
 function closeDialog(backdrop) {
   backdrop.classList.remove("show");
-  window.setTimeout(() => backdrop.remove(), 160);
+  window.PaymentUI?.modalClosed(backdrop);
+  window.setTimeout(() => backdrop.remove(), 180);
 }
 
 function showAppDialog({
@@ -388,14 +390,18 @@ function showAppDialog({
     });
 
     onKeydown = event => {
-      if (event.key === "Escape" && showCancel) finish(false);
-      if (event.key === "Enter") finish(true);
+      if (event.defaultPrevented || (window.PaymentUI && !window.PaymentUI.isTopModal(backdrop))) return;
+      if (event.key === "Escape" && showCancel) { event.preventDefault(); finish(false); }
+      // Buttons and links already have native keyboard activation; do not turn Cancel into Confirm.
+      if (event.key === "Enter" && !event.target?.closest?.("button,a,input,textarea,select")) {
+        event.preventDefault(); finish(true);
+      }
     };
     document.addEventListener("keydown", onKeydown);
 
     requestAnimationFrame(() => {
       backdrop.classList.add("show");
-      confirmButton?.focus();
+      (type === "danger" && cancelButton ? cancelButton : confirmButton)?.focus();
     });
   });
 }
@@ -474,7 +480,8 @@ function showAppChoiceDialog({
     });
 
     onKeydown = event => {
-      if (event.key === "Escape") finish(null);
+      if (event.defaultPrevented || (window.PaymentUI && !window.PaymentUI.isTopModal(backdrop))) return;
+      if (event.key === "Escape") { event.preventDefault(); finish(null); }
     };
     document.addEventListener("keydown", onKeydown);
 
@@ -1386,6 +1393,7 @@ function scrollToBillView() {
 }
 
 function switchBillView(viewName, options = {}) {
+  window.PaymentUI?.scheduleRefresh();
   activeBillView = ["list","todo","forecast","form"].includes(viewName) ? viewName : "list";
   billSubtabButtons.forEach(button => {
     const active = button.dataset.billView === activeBillView;
@@ -1480,6 +1488,7 @@ function switchAccountView(viewName, options = {}) {
 }
 
 function switchTab(tabName, options = {}) {
+  window.PaymentUI?.scheduleRefresh();
   tabButtons.forEach(button => {
     const active = button.dataset.tab === tabName;
     button.classList.toggle("active", active);
@@ -2127,8 +2136,9 @@ function showQuickAmountDialog(card, options = {}) {
       if (event.target === backdrop) finish(null);
     });
     onKeydown = event => {
-      if (event.key === "Escape") finish(null);
-      if (event.key === "Enter") submit();
+      if (event.defaultPrevented || (window.PaymentUI && !window.PaymentUI.isTopModal(backdrop))) return;
+      if (event.key === "Escape") { event.preventDefault(); finish(null); }
+      if (event.key === "Enter" && !event.target?.closest?.("button,a")) { event.preventDefault(); submit(); }
     };
     document.addEventListener("keydown", onKeydown);
     requestAnimationFrame(() => {
@@ -2569,6 +2579,7 @@ function getMobileBillSummary(card, status) {
 }
 
 function renderCards() {
+  window.PaymentUI?.scheduleRefresh();
   updateBillFilterChips();
   const filteredCards = getFilteredCards();
   selectedBillIds = new Set([...selectedBillIds].filter(id => cards.some(card => card.id === id)));
@@ -2719,7 +2730,10 @@ function showBillDetail(card) {
     if (event.target === backdrop) finish();
   });
   onKeydown = event => {
-    if (event.key === "Escape" || event.key === "Enter") finish();
+    if (event.defaultPrevented || (window.PaymentUI && !window.PaymentUI.isTopModal(backdrop))) return;
+    if (event.key === "Escape" || (event.key === "Enter" && !event.target?.closest?.("button,a"))) {
+      event.preventDefault(); finish();
+    }
   };
   document.addEventListener("keydown", onKeydown);
   requestAnimationFrame(() => {
@@ -2843,6 +2857,7 @@ function renderHistoryTrend() {
 }
 
 function renderHistory() {
+  window.PaymentUI?.scheduleRefresh();
   selectedHistoryMonth = normalizeHistoryMonthKey(selectedHistoryMonth);
   if (historyMonthInput && historyMonthInput.value !== selectedHistoryMonth) {
     historyMonthInput.value = selectedHistoryMonth;
@@ -2933,9 +2948,11 @@ function updatePlanFields() {
   const type = fields.planType?.value || "none";
   document.querySelectorAll("[data-type-fields]").forEach(element => {
     element.hidden = element.dataset.typeFields !== fields.billType.value;
+    element.querySelectorAll("input,select,textarea").forEach(control => { control.disabled = element.hidden; });
   });
   document.querySelectorAll("[data-plan-fields]").forEach(element => {
     element.hidden = element.dataset.planFields !== type;
+    element.querySelectorAll("input,select,textarea").forEach(control => { control.disabled = element.hidden; });
   });
   if (fields.currentPeriod) fields.currentPeriod.required = type === "installment";
   if (fields.totalPeriods) fields.totalPeriods.required = type === "installment";
@@ -3192,7 +3209,10 @@ async function editPaymentHistory(id) {
     document.removeEventListener("keydown", onKey);
     closeDialog(backdrop); historyActionBusy = false;
   };
-  const onKey = event => { if (event.key === "Escape") finish(); };
+  const onKey = event => {
+    if (event.defaultPrevented || (window.PaymentUI && !window.PaymentUI.isTopModal(backdrop))) return;
+    if (event.key === "Escape") { event.preventDefault(); finish(); }
+  };
   document.addEventListener("keydown", onKey);
   dialog.querySelector("[data-history-cancel]").addEventListener("click", finish);
   backdrop.addEventListener("click", event => { if (event.target === backdrop) finish(); });
@@ -3591,6 +3611,7 @@ function syncMobileQuickNavFromActiveTab() {
 }
 
 function render() {
+  window.PaymentUI?.scheduleRefresh();
   renderBillReminderStrip();
   renderFutureExpenses();
   renderRenewalReminders();
@@ -3660,6 +3681,7 @@ function validateBillFormDates() {
 }
 
 function updateBillFormMode({ preserveAmountMode = false } = {}) {
+  window.PaymentUI?.scheduleRefresh();
   const billType = normalizeBillType(fields.billType?.value);
   const config = getBillTypeConfig(billType);
   const scheduleType = config.schedule;
@@ -3688,6 +3710,13 @@ function updateBillFormMode({ preserveAmountMode = false } = {}) {
   if (fields.dueDate) fields.dueDate.required = !monthlyPayment || explicitCycleDate;
   if (fields.monthlyPaymentDay) fields.monthlyPaymentDay.required = monthlyPayment && !explicitCycleDate;
   if (fields.minimumAmount) fields.minimumAmount.required = false;
+  // Hidden conditional fields must not display browser validation or block the active form.
+  if (fields.statementDate) fields.statementDate.disabled = !creditCardBill;
+  if (fields.dueDate) fields.dueDate.disabled = monthlyPayment && !explicitCycleDate;
+  if (fields.monthlyPaymentDay) fields.monthlyPaymentDay.disabled = !monthlyPayment || explicitCycleDate;
+  if (fields.minimumAmount) fields.minimumAmount.disabled = !creditCardBill;
+  if (fields.rentWaterAmount) fields.rentWaterAmount.disabled = billType !== "rent";
+  if (fields.rentElectricAmount) fields.rentElectricAmount.disabled = billType !== "rent";
 
   if (dateAmountTitle) dateAmountTitle.textContent = explicitCycleDate ? "本期付款日期與金額" : config.title;
   if (dateAmountHint) dateAmountHint.textContent = explicitCycleDate ? "請填完整付款日期，後續依所選月數延伸，保留原付款日。" : config.hint;
